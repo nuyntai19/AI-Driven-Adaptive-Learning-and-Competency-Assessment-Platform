@@ -141,13 +141,40 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
   });
 
   const makePrimaryMutation = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       userId,
-      request,
+      capturedRowVersion,
+      disablePreviousPrimary,
+      reason,
     }: {
       userId: string;
-      request: MakePrimaryCenterManagerRequest;
-    }) => platformApi.makePrimaryCenterManager(center.centerId, userId, request),
+      capturedRowVersion: string;
+      disablePreviousPrimary: boolean;
+      reason: string;
+    }) => {
+      // Manager status changes earlier in this panel session bump the CENTER's row
+      // version as well, so the center prop captured when the panel opened is stale by
+      // confirmation time (the round-2 E6r conflict). Fetch the center fresh at submit
+      // time so all three expected versions match the server.
+      let centerVersion = center.rowVersion;
+      let previousPrimaryVersion = center.primaryManagerUserRowVersion ?? undefined;
+      try {
+        const centers = await platformApi.listCenters({ page: 1, pageSize: 100 });
+        const fresh = centers.items.find((c) => c.centerId === center.centerId);
+        if (fresh) {
+          centerVersion = fresh.rowVersion;
+          previousPrimaryVersion = fresh.primaryManagerUserRowVersion ?? undefined;
+        }
+      } catch { /* fall back to the prop values */ }
+      const request: MakePrimaryCenterManagerRequest = {
+        expectedCenterRowVersion: centerVersion,
+        expectedManagerUserRowVersion: freshRowVersion(userId, capturedRowVersion),
+        disablePreviousPrimary,
+        expectedPreviousPrimaryUserRowVersion: disablePreviousPrimary ? previousPrimaryVersion : undefined,
+        reason,
+      };
+      return platformApi.makePrimaryCenterManager(center.centerId, userId, request);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["center-managers", center.centerId] });
       queryClient.invalidateQueries({ queryKey: ["platform-centers"] });
@@ -655,15 +682,9 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                   onClick={() => {
                     makePrimaryMutation.mutate({
                       userId: primaryTargetUser.userId,
-                      request: {
-                        expectedCenterRowVersion: center.rowVersion,
-                        expectedManagerUserRowVersion: freshRowVersion(primaryTargetUser.userId, primaryTargetUser.rowVersion),
-                        disablePreviousPrimary,
-                        expectedPreviousPrimaryUserRowVersion: disablePreviousPrimary
-                          ? (center.primaryManagerUserRowVersion ?? undefined)
-                          : undefined,
-                        reason: primaryReason.trim(),
-                      },
+                      capturedRowVersion: primaryTargetUser.rowVersion,
+                      disablePreviousPrimary,
+                      reason: primaryReason.trim(),
                     });
                   }}
                   className="px-4 py-2 text-sm font-semibold bg-amber-600 hover:bg-amber-500 text-white rounded-lg transition disabled:opacity-50"
