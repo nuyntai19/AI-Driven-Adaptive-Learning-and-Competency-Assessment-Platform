@@ -184,7 +184,12 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
       if (isAxiosError<ProblemDetails>(error)) {
         const code = error.response?.data?.errorCode;
         if (code === "CONCURRENCY_CONFLICT" || error.response?.status === 409) {
-          setErrorMessage("Dữ liệu người dùng đã bị thay đổi bởi thao tác khác. Vui lòng tải lại.");
+          // The row version captured when the dialog opened is stale (e.g. the manager
+          // signed in meanwhile). Close the sub-dialog so the message is visible in the
+          // main panel and reopening Reset Pass picks up the fresh row version; keeping
+          // the dialog open would repeat the same conflict and hide the message behind it.
+          setErrorMessage("Dữ liệu người dùng đã bị thay đổi bởi thao tác khác. Danh sách đã được tải lại — hãy mở lại Reset Pass để đặt lại mật khẩu.");
+          setPasswordTargetUser(null);
           refetch();
         } else {
           setErrorMessage(error.response?.data?.detail || "Không thể đặt lại mật khẩu quản lý.");
@@ -418,6 +423,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                                   setPasswordTargetUser(m);
                                   setNewPassword("");
                                   setPasswordReason("");
+                                  setErrorMessage("");
                                 }}
                                 className="text-xs font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 px-2 py-1 rounded transition"
                               >
@@ -746,6 +752,12 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
             <p className="text-sm text-slate-300 mb-4">
               Người dùng: <span className="font-semibold text-white">{passwordTargetUser.displayName} ({passwordTargetUser.username})</span>
             </p>
+
+            {errorMessage && (
+              <div role="alert" className="mb-4 rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-sm text-rose-300">
+                {errorMessage}
+              </div>
+            )}
 
             <div className="space-y-4">
               <div>

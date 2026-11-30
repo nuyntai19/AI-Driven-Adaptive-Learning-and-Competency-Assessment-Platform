@@ -4,6 +4,7 @@ public static class PreliminaryGradingReasonCodes
 {
     public const string NoAnswer = "NO_ANSWER";
     public const string ExactMatch = "EXACT_MATCH";
+    public const string TextConcludingMatch = "TEXT_CONCLUDING_MATCH";
     public const string TextMismatch = "TEXT_MISMATCH";
     public const string TextMismatchInternalWhitespace = "TEXT_MISMATCH_INTERNAL_WHITESPACE";
     public const string NumericEquivalent = "NUMERIC_EQUIVALENT";

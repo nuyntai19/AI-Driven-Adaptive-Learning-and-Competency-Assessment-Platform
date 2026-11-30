@@ -157,7 +157,8 @@ public class ShortAnswerGrader : IQuestionGrader
                 };
             }
 
-            if (_mathNormalizer.TryNormalize(studentAnswer, out var studentFraction))
+            if (_mathNormalizer.TryNormalize(studentAnswer, out var studentFraction) ||
+                (ConcludingSegment(studentAnswer) is { } segment && _mathNormalizer.TryNormalize(segment, out studentFraction)))
             {
                 bool matches = studentFraction.Value.Numerator == expectedFraction.Value.Numerator &&
                                studentFraction.Value.Denominator == expectedFraction.Value.Denominator;
@@ -191,8 +192,10 @@ public class ShortAnswerGrader : IQuestionGrader
         var normalizedCorrectAnswer = WithoutTrailingPunctuation(SpaceAroundSeparators.Replace(correctAnswer.Trim(), "$1"));
 
         bool isCorrect = string.Equals(normalizedStudentAnswer, normalizedCorrectAnswer, StringComparison.OrdinalIgnoreCase);
+        bool concludingMatch = !isCorrect && ConcludesWithAnswer(normalizedStudentAnswer, normalizedCorrectAnswer);
+        if (concludingMatch) isCorrect = true;
         var reasonCode = isCorrect
-            ? PreliminaryGradingReasonCodes.ExactMatch
+            ? concludingMatch ? PreliminaryGradingReasonCodes.TextConcludingMatch : PreliminaryGradingReasonCodes.ExactMatch
             : AreEqualIgnoringWhitespace(normalizedStudentAnswer, normalizedCorrectAnswer)
                 ? PreliminaryGradingReasonCodes.TextMismatchInternalWhitespace
                 : PreliminaryGradingReasonCodes.TextMismatch;
@@ -204,6 +207,31 @@ public class ShortAnswerGrader : IQuestionGrader
             Feedback = isCorrect ? "Correct answer." : "Incorrect answer.",
             ReasonCode = reasonCode
         };
+    }
+
+    /// <summary>The segment after the final '=', where a worked solution states its result; null when there is none.</summary>
+    private static string? ConcludingSegment(string answer)
+    {
+        var eq = answer.LastIndexOf('=');
+        if (eq < 0 || eq == answer.Length - 1) return null;
+        var segment = answer[(eq + 1)..].Trim();
+        return segment.Length == 0 ? null : segment;
+    }
+
+    /// <summary>
+    /// Students often state the answer at the end of a sentence instead of on its own:
+    /// "Áp dụng Newton-Leibniz: 1^3 - 0^3 = 1" or "CV stands for Curriculum Vitae".
+    /// The concluding segment (after the final '=') or a trailing occurrence of the
+    /// reference answer counts, but only at a word boundary: a wrong value glued to the
+    /// reference ("2e^(x^2) + C" for "e^(x^2) + C", "14" for "4") must stay wrong.
+    /// </summary>
+    private static bool ConcludesWithAnswer(string student, string correct)
+    {
+        if (student.Length <= correct.Length) return false;
+        var segment = ConcludingSegment(student);
+        if (segment != null && string.Equals(WithoutTrailingPunctuation(segment), correct, StringComparison.OrdinalIgnoreCase)) return true;
+        return student.EndsWith(correct, StringComparison.OrdinalIgnoreCase)
+            && !char.IsLetterOrDigit(student[student.Length - correct.Length - 1]);
     }
 
     private static string WithoutTrailingPunctuation(string value)

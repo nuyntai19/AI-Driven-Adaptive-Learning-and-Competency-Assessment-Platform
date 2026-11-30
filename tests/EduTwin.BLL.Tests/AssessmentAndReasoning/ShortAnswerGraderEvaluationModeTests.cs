@@ -185,4 +185,22 @@ public class ShortAnswerGraderEvaluationModeTests
         Assert.Null(result.Score);
         Assert.Equal(PreliminaryGradingReasonCodes.UnsupportedMathFormat, result.ReasonCode);
     }
+
+    // QA round 1 (ST-GRADE-01): a worked solution whose final line chains equalities
+    // ("f(2) = -4 + 8 + 1 = 5") was unparseable as a whole; the concluding value grades it.
+    [Theory]
+    [InlineData("f'(x) = -2x + 4; f'(x) = 0 khi x = 2; f(2) = -4 + 8 + 1 = 5", "5", true)]
+    [InlineData("x = 10/2 = 5", "5", true)]
+    [InlineData("x = 10/2 = 4", "5", false)]
+    public void Grade_NumericRationalMode_ConcludingValueOfWorkedSolution(string studentAnswer, string correctAnswer, bool expectedCorrect)
+    {
+        var result = _grader.Grade(studentAnswer, correctAnswer, new QuestionGradingContext
+        {
+            EvaluationMode = QuestionAnswerEvaluationMode.NumericRational,
+            MaxScore = 10m
+        });
+
+        Assert.Equal(expectedCorrect, result.IsCorrect);
+        Assert.Equal(expectedCorrect ? 10m : 0m, result.Score);
+    }
 }

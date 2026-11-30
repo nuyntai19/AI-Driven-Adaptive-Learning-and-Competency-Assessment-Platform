@@ -24,6 +24,24 @@ public class ShortAnswerGraderTests
         _sut.Grade(answer, reference, 1m, _criteria).IsCorrect.Should().Be(expected);
     }
 
+    // QA round 1 (ST-GRADE-01): correct work stated at the end of a sentence was graded 0.
+    [Theory]
+    [InlineData("Nguyên hàm của 3x^2 là x^3. Áp dụng Newton-Leibniz: 1^3 - 0^3 = 1", "1", true)]
+    [InlineData("Ta có tích phân từ 0 đến 1 của 3x^2 dx = [x^3] cận 0 đến 1 = 1 - 0 = 1.", "1", true)]
+    [InlineData("CV stands for Curriculum Vitae.", "curriculum vitae", true)]
+    [InlineData("Đáp án là 4", "4", true)]
+    [InlineData("Nghiệm là 2,3", "2,3", true)]
+    [InlineData("x = -1,4", "-1,4", true)]
+    [InlineData("Lan plants trees", "trees", true)]
+    [InlineData("Đặt t = x^2 thì dt = 2x dx. Nguyên hàm là 2e^t + C nên đáp án là 2e^(x^2) + C", "e^(x^2) + C", false)]
+    [InlineData("Kết quả là 14", "4", false)]
+    [InlineData("He climbs trees and bushes", "trees", false)]
+    [InlineData("indecision", "decision", false)]
+    public void Grade_TextExact_AnswerStatedAtEndOfSentence(string answer, string reference, bool expected)
+    {
+        _sut.Grade(answer, reference, 1m, _criteria).IsCorrect.Should().Be(expected);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
