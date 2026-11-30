@@ -384,6 +384,14 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
             .Select(n => n.NodeName).SingleAsync(cancellationToken);
         var payload = JsonSerializer.Serialize(dto.Content?.Payload, LearningPathV4Data.Json);
         var answer = dto.SubmittedResponse ?? dto.LearningFeedback?.SubmittedAnswer ?? "";
+        // A multiple-choice final answer is stored as the option id/label, not its text; resolve it so
+        // the AI tutor comments on the option the student actually chose instead of an internal id.
+        var askedQuestion = dto.Question?.Question;
+        if (askedQuestion?.QuestionType == EduTwin.Contracts.CurriculumAndQuestions.QuestionType.MultipleChoice && askedQuestion.Options.Count > 0)
+        {
+            var chosen = askedQuestion.Options.FirstOrDefault(o => o.OptionId == answer || o.Label == answer);
+            if (chosen != null) answer = $"{chosen.Label}. {chosen.Text}";
+        }
         var context = new LearningTutorContext(activity.ActivityType, topic, dto.Question?.Question?.QuestionText ?? ((dto.Content?.Description ?? "") + "\n" + payload),
             dto.LearningFeedback?.Explanation ?? payload, answer, dto.LearningFeedback == null ? null : activity.IssuedItems.FirstOrDefault()?.Attempt?.ReasoningText,
             dto.LearningFeedback?.IsCorrect);

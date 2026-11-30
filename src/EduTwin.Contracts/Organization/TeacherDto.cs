@@ -10,4 +10,5 @@ public class TeacherDto
     public string Status { get; set; } = string.Empty;
     public int ClassCount { get; set; }
     public string RowVersion { get; set; } = string.Empty;
+    public string UserRowVersion { get; set; } = string.Empty;
 }

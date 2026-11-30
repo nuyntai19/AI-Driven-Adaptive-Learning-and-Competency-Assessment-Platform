@@ -179,7 +179,14 @@ export function GoalAndProposalModal({ isOpen, onClose, subjectId, classId, onAc
     contentRef.current?.scrollTo({ top: 0 }); } });
   const generateProposal = generate.mutate;
   useEffect(() => {
-    if ((fromPlacement || (automatic && !entryMode)) && isOpen && !started.current) { started.current = true; generateProposal(); }
+    if ((fromPlacement || (automatic && !entryMode)) && isOpen && !started.current) {
+      // Defer out of the mount commit: a mutation fired synchronously from a mount effect can
+      // lose its observer in React StrictMode's simulated unmount (the observer detaches before
+      // the mutation settles and never re-attaches), leaving generate.isPending stuck at true
+      // and the editor's submit button dead even though every request succeeded.
+      const timer = setTimeout(() => { started.current = true; generateProposal(); }, 50);
+      return () => clearTimeout(timer);
+    }
   }, [automatic, entryMode, fromPlacement, isOpen, generateProposal]);
   const accept = useMutation({ mutationFn: () => acceptPathProposal(proposal!.proposalId), onSuccess: async res => {
     await Promise.all([cache.invalidateQueries({ queryKey: ["learning-agenda"] }), cache.invalidateQueries({ queryKey: ["learning-paths"] })]);

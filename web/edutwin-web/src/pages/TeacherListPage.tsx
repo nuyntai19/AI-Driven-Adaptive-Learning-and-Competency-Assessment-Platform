@@ -291,7 +291,7 @@ const CenterManagerTeacherListView: React.FC = () => {
       teacherId: resetTeacher.teacherId,
       request: {
         newPassword,
-        expectedUserRowVersion: resetTeacher.rowVersion,
+        expectedUserRowVersion: resetTeacher.userRowVersion,
         reason: resetReason.trim(),
       },
     });
@@ -822,6 +822,12 @@ const CenterManagerTeacherListView: React.FC = () => {
                 Lưu ý an toàn: Đặt lại mật khẩu sẽ lập tức thu hồi mọi phiên đăng nhập và token đang hoạt động của giáo viên.
               </div>
 
+              {feedback && feedback.type !== "success" && (
+                <div className="mb-4 rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-xs text-rose-200" role="alert">
+                  {feedback.message}
+                </div>
+              )}
+
               <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
                 <div>
                   <label htmlFor="reset-new-password" className="block text-xs font-medium text-[var(--cm-text-secondary)]">
@@ -833,8 +839,6 @@ const CenterManagerTeacherListView: React.FC = () => {
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    minLength={12}
                     maxLength={200}
                     disabled={resetPasswordMutation.isPending}
                     className="cm-field mt-1 w-full px-3 text-sm"
@@ -851,8 +855,6 @@ const CenterManagerTeacherListView: React.FC = () => {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                    minLength={12}
                     maxLength={200}
                     disabled={resetPasswordMutation.isPending}
                     className="cm-field mt-1 w-full px-3 text-sm"
@@ -868,8 +870,6 @@ const CenterManagerTeacherListView: React.FC = () => {
                     rows={3}
                     value={resetReason}
                     onChange={(e) => setResetReason(e.target.value)}
-                    required
-                    minLength={5}
                     maxLength={500}
                     placeholder="Ví dụ: Giáo viên yêu cầu cấp lại mật khẩu do quên"
                     disabled={resetPasswordMutation.isPending}
@@ -1213,7 +1213,7 @@ const LegacyTeacherListPage: React.FC = () => {
       teacherId: resetTeacher.teacherId,
       request: {
         newPassword,
-        expectedUserRowVersion: resetTeacher.rowVersion,
+        expectedUserRowVersion: resetTeacher.userRowVersion,
         reason: resetReason.trim(),
       },
     });
@@ -1588,8 +1588,6 @@ const LegacyTeacherListPage: React.FC = () => {
                     autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    minLength={12}
                     maxLength={200}
                     disabled={resetPasswordMutation.isPending}
                     className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -1606,8 +1604,6 @@ const LegacyTeacherListPage: React.FC = () => {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                    minLength={12}
                     maxLength={200}
                     disabled={resetPasswordMutation.isPending}
                     className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -1623,8 +1619,6 @@ const LegacyTeacherListPage: React.FC = () => {
                     rows={3}
                     value={resetReason}
                     onChange={(e) => setResetReason(e.target.value)}
-                    required
-                    minLength={5}
                     maxLength={500}
                     placeholder="Ví dụ: Giáo viên yêu cầu cấp lại mật khẩu do quên mật khẩu"
                     disabled={resetPasswordMutation.isPending}

@@ -9,6 +9,7 @@ export interface TeacherDto {
   status: UserStatus;
   classCount: number;
   rowVersion: string;
+  userRowVersion: string;
 }
 
 export interface CreateTeacherRequest {
@@ -252,6 +253,7 @@ export interface StudentDto {
   status: UserStatus;
   activeClassCount: number;
   rowVersion: string;
+  userRowVersion: string;
 }
 
 export interface StudentListParams {

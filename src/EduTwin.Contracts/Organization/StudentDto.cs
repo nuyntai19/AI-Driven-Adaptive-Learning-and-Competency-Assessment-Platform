@@ -12,4 +12,5 @@ public class StudentDto
     public string Status { get; set; } = string.Empty;
     public int ActiveClassCount { get; set; }
     public string RowVersion { get; set; } = string.Empty;
+    public string UserRowVersion { get; set; } = string.Empty;
 }

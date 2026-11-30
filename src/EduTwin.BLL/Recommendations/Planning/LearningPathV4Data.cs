@@ -179,7 +179,7 @@ public static class LearningPathV4Data
             {
                 SkillId = node.NodeId.ToString(), SkillName = node.NodeName, TopicName = topic.NodeName, TopicId = topic.NodeId.ToString(),
                 Description = node.Description ?? "", State = state, Availability = hasContent ? "Available" : "ContentUnavailable",
-                EvidenceCount = (uint)usable.Count, RequiresProbe = usable.Count == 0,
+                EvidenceCount = (uint)usable.Count, RequiresProbe = usable.Count == 0, HasAttempts = related.Count > 0,
                 MasteryScore = twins.TryGetValue(node.NodeId, out var twin) && twin.EvidenceCount > 0 ? twin.MasteryPercentage : usable.Count > 0 ? Math.Round(100m * usable.Count(Correct) / usable.Count, 1) : null,
                 PrerequisiteSkillIds = prerequisites,
                 Rationale = confirmed ? $"Đạt trên {usable.Count} câu độc lập có bằng chứng hợp lệ gần nhất trong 30 ngày."

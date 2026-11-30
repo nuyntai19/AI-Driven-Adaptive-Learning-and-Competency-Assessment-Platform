@@ -102,15 +102,61 @@ public sealed class GetStudentTwinUseCase : IGetStudentTwinUseCase
             .Where(a => !visibleAttempts.Any(visible => visible.AttemptId == a.AttemptId))
             .Select(a => a.AttemptId).ToListAsync(cancellationToken)).ToHashSet();
 
+        // The twin aggregate is only fed by the AI-analysis pipeline, which most learning-path
+        // attempts never enter; without a fallback this page claims "not attempted" for topics
+        // the student has graded attempts in (the capability map derives from attempts instead).
+        // Mirror that fallback: twin values win when present, otherwise derive per-topic evidence
+        // from the latest graded attempt per question.
+        var attemptDerived = new Dictionary<ulong, (int Count, int Correct)>();
+        if (!history)
+        {
+            var gradedAttempts = await _dbContext.Attempts.AsNoTracking().Include(a => a.Question)
+                .Where(a => a.CenterId == centerId && a.StudentId == studentId && !a.Skipped &&
+                    a.IsCorrect != null && a.Question.SubjectId == subjectId)
+                .ToListAsync(cancellationToken);
+            if (gradedAttempts.Count > 0)
+            {
+                var gradedIds = gradedAttempts.Select(a => a.AttemptId).ToList();
+                var overrides = await _dbContext.ReasoningAnalyses.AsNoTracking()
+                    .Where(a => a.CenterId == centerId && gradedIds.Contains(a.AttemptId))
+                    .ToDictionaryAsync(a => a.AttemptId, a => a.OverrideIsCorrect, cancellationToken);
+                var nodeById = await _dbContext.KnowledgeNodes.AsNoTracking()
+                    .Where(n => n.CenterId == centerId && n.SubjectId == subjectId && !n.IsDeleted)
+                    .ToDictionaryAsync(n => n.NodeId, cancellationToken);
+                ulong? TopicAncestor(ulong nodeId)
+                {
+                    var seen = new HashSet<ulong>();
+                    var current = nodeId;
+                    while (nodeById.TryGetValue(current, out var node) && seen.Add(current))
+                    {
+                        if (node.NodeType == NodeType.Topic) return current;
+                        if (!node.ParentNodeId.HasValue) return null;
+                        current = node.ParentNodeId.Value;
+                    }
+                    return null;
+                }
+                foreach (var latestPerQuestion in gradedAttempts.GroupBy(a => a.QuestionId)
+                    .Select(g => g.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.AttemptId).First()))
+                {
+                    if (TopicAncestor(latestPerQuestion.Question.PrimaryTopicNodeId) is not { } topicId) continue;
+                    var correct = (overrides.GetValueOrDefault(latestPerQuestion.AttemptId) ?? latestPerQuestion.IsCorrect) == true;
+                    attemptDerived.TryGetValue(topicId, out var agg);
+                    attemptDerived[topicId] = (agg.Count + 1, agg.Correct + (correct ? 1 : 0));
+                }
+            }
+        }
+
         var topicDtos = activeTopics.Select(t =>
         {
             twins.TryGetValue(t.NodeId, out var kt);
+            var hasDerived = attemptDerived.TryGetValue(t.NodeId, out var derived);
+            var useFallback = (kt == null || kt.EvidenceCount == 0) && hasDerived && derived.Count > 0;
             return new TopicTwinNodeDto
             {
                 TopicNodeId = t.NodeId.ToString(CultureInfo.InvariantCulture),
                 TopicName = t.NodeName,
-                MasteryPercentage = kt?.MasteryPercentage ?? 0m,
-                EvidenceCount = kt?.EvidenceCount ?? 0u,
+                MasteryPercentage = useFallback ? Math.Round(100m * derived.Correct / derived.Count, 1) : kt?.MasteryPercentage ?? 0m,
+                EvidenceCount = useFallback ? (uint)derived.Count : kt?.EvidenceCount ?? 0u,
                 LastReasoningQuality = kt?.LastAttemptId is { } last && (fallbackAttempts.Contains(last) || hiddenAttempts.Contains(last)) ? null : kt?.LastReasoningQuality,
                 LastAttemptId = kt?.LastAttemptId is { } recent && !hiddenAttempts.Contains(recent) ? recent.ToString(CultureInfo.InvariantCulture) : null
             };

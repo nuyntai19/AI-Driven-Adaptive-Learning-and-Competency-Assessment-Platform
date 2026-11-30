@@ -35,7 +35,7 @@ export const CapabilityMapView: React.FC<CapabilityMapViewProps> = ({
   const provenCount = capabilityMap?.provenCapabilities?.length || 0;
   const supportCount = capabilityMap?.areasNeedingSupport?.length || 0;
   const reviewCount = capabilityMap?.reviewDueSkills?.length || 0;
-  const unknownCount = skills.filter((s) => s.state === "Unknown").length;
+  const unknownCount = skills.filter((s) => s.state === "Unknown" && !s.hasAttempts).length;
 
   const renderStateBadge = (state: string) => {
     switch (state) {

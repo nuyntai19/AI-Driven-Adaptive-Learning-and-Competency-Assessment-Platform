@@ -68,7 +68,8 @@ public class GetTeacherUseCase : IGetTeacherUseCase
                 SubjectId = t.SubjectId,
                 Status = t.User.Status.ToString(),
                 ClassCount = _dbContext.Classes.Count(c => c.CenterId == centerId && c.TeacherId == t.TeacherId && !c.IsDeleted && c.Status == ClassStatus.Active),
-                RowVersion = t.RowVersion.ToString(CultureInfo.InvariantCulture)
+                RowVersion = t.RowVersion.ToString(CultureInfo.InvariantCulture),
+                UserRowVersion = t.User!.RowVersion.ToString(CultureInfo.InvariantCulture)
             })
             .FirstOrDefaultAsync(cancellationToken);
 

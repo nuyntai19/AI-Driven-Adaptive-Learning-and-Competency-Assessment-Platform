@@ -39,5 +39,8 @@ public class SkillCapabilityStatusDto
     public uint EvidenceCount { get; set; }
     public decimal? MasteryScore { get; set; }
     public bool RequiresProbe { get; set; }
+    // True when the student has any graded attempt in this skill, even if none counts as
+    // usable evidence yet; separates "attempted, not yet concluded" from "never tested".
+    public bool HasAttempts { get; set; }
     public string Rationale { get; set; } = string.Empty;
 }

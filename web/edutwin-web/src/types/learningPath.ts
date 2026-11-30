@@ -431,6 +431,7 @@ export interface SkillCapabilityStatusDto {
   availability: 'Available' | 'PrerequisiteBlocked' | 'ContentUnavailable' | 'OutOfScope' | string;
   prerequisiteSkillIds: string[];
   evidenceCount: number;
+  hasAttempts: boolean;
   masteryScore?: number | null;
   requiresProbe: boolean;
   rationale: string;

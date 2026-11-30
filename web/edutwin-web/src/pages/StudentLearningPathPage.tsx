@@ -242,7 +242,7 @@ function LearningPathWorkspace({ subject, examId }: { subject: SubjectDto; examI
   const stageDone = (group: AgendaItemDto[]) => group.every(m => m.status === "Completed" || m.status === "Skipped");
   const stageLive = (group: AgendaItemDto[]) => group.some(m => !!m.activeRunId || (m.canStart && m.status !== "Completed" && m.status !== "Skipped"));
   const mapSkills = map.data?.skills ?? [];
-  const untestedSkills = mapSkills.filter(s => s.state === "Unknown");
+  const untestedSkills = mapSkills.filter(s => s.state === "Unknown" && !s.hasAttempts);
   const placementDone = placementSections.filter(m => m.status === "Completed").length;
   const defaultRouteKey = isPlacement ? "place"
     : (timeline.find(e => stageLive(e.missions)) ?? timeline.find(e => !stageDone(e.missions)))?.key ?? "place";

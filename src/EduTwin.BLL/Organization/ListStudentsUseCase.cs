@@ -169,6 +169,7 @@ public class ListStudentsUseCase : IListStudentsUseCase
             GradeLevel = s.GradeLevel,
             Status = s.User.Status.ToString(),
             RowVersion = s.RowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            UserRowVersion = s.User.RowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ActiveClassCount = isManager
                 ? _dbContext.ClassStudents.Count(cs =>
                     cs.CenterId == centerId &&

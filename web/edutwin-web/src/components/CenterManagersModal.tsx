@@ -68,6 +68,12 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
     enabled: isOpen,
   });
 
+  // Sub-dialogs capture their target when opened; if the list has since been refetched
+  // (e.g. a status change bumped the user's row version), submit with the freshest row
+  // version from the list instead of the captured one.
+  const freshRowVersion = (userId: string, captured: string) =>
+    data?.items.find((m) => m.userId === userId)?.rowVersion ?? captured;
+
   const createMutation = useMutation({
     mutationFn: (req: CreateCenterManagerRequest) =>
       platformApi.createCenterManager(center.centerId, req),
@@ -119,7 +125,11 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
       if (isAxiosError<ProblemDetails>(error)) {
         const code = error.response?.data?.errorCode;
         if (code === "CONCURRENCY_CONFLICT" || error.response?.status === 409) {
-          setErrorMessage("Dữ liệu người dùng đã bị thay đổi bởi thao tác khác. Vui lòng tải lại.");
+          // Close the sub-dialog like the password-reset flow: it holds the stale row
+          // version, so leaving it open would repeat the same conflict and hide this
+          // message behind it. Reopening picks up the reloaded list's fresh version.
+          setErrorMessage("Dữ liệu người dùng đã bị thay đổi bởi thao tác khác. Danh sách đã được tải lại — hãy mở lại để cập nhật trạng thái.");
+          setStatusTargetUser(null);
           refetch();
         } else {
           setErrorMessage(error.response?.data?.detail || "Không thể cập nhật trạng thái quản lý.");
@@ -152,7 +162,8 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
       if (isAxiosError<ProblemDetails>(error)) {
         const code = error.response?.data?.errorCode;
         if (code === "CONCURRENCY_CONFLICT" || error.response?.status === 409) {
-          setErrorMessage("Dữ liệu đã bị thay đổi bởi thao tác khác. Vui lòng tải lại trang.");
+          setErrorMessage("Dữ liệu đã bị thay đổi bởi thao tác khác. Danh sách đã được tải lại — hãy mở lại để chuyển quyền Quản lý chính.");
+          setPrimaryTargetUser(null);
           refetch();
           onCenterUpdated();
         } else {
@@ -646,7 +657,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                       userId: primaryTargetUser.userId,
                       request: {
                         expectedCenterRowVersion: center.rowVersion,
-                        expectedManagerUserRowVersion: primaryTargetUser.rowVersion,
+                        expectedManagerUserRowVersion: freshRowVersion(primaryTargetUser.userId, primaryTargetUser.rowVersion),
                         disablePreviousPrimary,
                         expectedPreviousPrimaryUserRowVersion: disablePreviousPrimary
                           ? (center.primaryManagerUserRowVersion ?? undefined)
@@ -727,7 +738,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                       userId: statusTargetUser.userId,
                       request: {
                         status: newStatus,
-                        expectedUserRowVersion: statusTargetUser.rowVersion,
+                        expectedUserRowVersion: freshRowVersion(statusTargetUser.userId, statusTargetUser.rowVersion),
                         reason: statusReason.trim(),
                       },
                     });
@@ -805,7 +816,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                       userId: passwordTargetUser.userId,
                       request: {
                         newPassword,
-                        expectedUserRowVersion: passwordTargetUser.rowVersion,
+                        expectedUserRowVersion: freshRowVersion(passwordTargetUser.userId, passwordTargetUser.rowVersion),
                         reason: passwordReason.trim(),
                       },
                     });

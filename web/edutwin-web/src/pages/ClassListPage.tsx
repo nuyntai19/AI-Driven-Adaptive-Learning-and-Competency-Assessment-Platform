@@ -1031,7 +1031,7 @@ const CenterManagerClassListView: React.FC = () => {
                 <div>
                   {editingClass.status !== editStatus && <label className="block text-sm mb-4">
                     Lý do {editStatus === "Archived" ? "lưu trữ" : "mở lại"} lớp (bắt buộc)
-                    <textarea className="cm-field block w-full mt-2" value={lifecycleReason} required maxLength={500}
+                    <textarea className="cm-field block w-full mt-2" value={lifecycleReason} maxLength={500}
                       onChange={e => setLifecycleReason(e.target.value)} />
                     <span className="text-xs">Lưu trữ ngừng học mới, không xóa bài làm/điểm. Mở lại không khôi phục giáo trình đã ngừng áp dụng.</span>
                   </label>}
