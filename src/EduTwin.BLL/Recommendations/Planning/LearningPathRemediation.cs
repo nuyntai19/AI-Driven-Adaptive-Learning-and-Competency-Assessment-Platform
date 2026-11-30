@@ -116,6 +116,14 @@ public static class LearningPathRemediation
             result.Add(vietnamese);
             objective = Regex.Replace(objective, $@"\b{Regex.Escape(english)}\b", "", RegexOptions.IgnoreCase);
         }
+        // Legacy Math banks have no tense names to match, so without a Math
+        // catalog they never yielded a focus and repair fell back to another
+        // main set. Match only standard sub-part names stated in the authored
+        // objective (most specific first, one Math focus per question); never
+        // scan options, mistakes, or reference answers.
+        if (result.Count == 0)
+            foreach (var (label, pattern) in MathParts)
+                if (pattern.IsMatch(objective)) { result.Add(label); break; }
         return result;
     }
 
@@ -124,6 +132,9 @@ public static class LearningPathRemediation
         var value = Regex.Replace(label.Trim(), @"\s+", " ");
         if (MathIntegralGeometry.Match(value) is { Success: true } match && match.Length == value.Length)
             return IntegralGeometry;
+        foreach (var (canonical, pattern) in MathParts)
+            if (pattern.Match(value) is { Success: true } full && full.Length == value.Length)
+                return canonical;
         return Tenses.FirstOrDefault(tense => string.Equals(tense.English, value, StringComparison.OrdinalIgnoreCase)
             || string.Equals(tense.Vietnamese, value, StringComparison.OrdinalIgnoreCase)).Vietnamese ?? value;
     }
@@ -132,6 +143,34 @@ public static class LearningPathRemediation
     private static readonly Regex MathIntegralGeometry = new(
         @"\b(?:ứng dụng (?:hình học của tích phân|tích phân (?:trong|vào) hình học)|tích phân hình học|(?:dùng|sử dụng|ứng dụng) tích phân (?:để )?tính (?:diện tích|thể tích)|tính (?:diện tích|thể tích)[^.;\n]{0,60}? bằng tích phân)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Standard Math sub-parts, most specific first. Patterns use the wording
+    // teachers and the seeded banks state in ExpectedReasoning.
+    private static readonly (string Label, Regex Pattern)[] MathParts = [
+        ("Nguyên hàm, tích phân từng phần", new(@"từng phần", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Nguyên hàm, tích phân bằng đổi biến số", new(@"đổi biến", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tính tích phân bằng công thức Newton-Leibniz", new(@"Newton-Leibniz", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Nguyên hàm lượng giác", new(@"nguyên hàm[^.;\n]{0,40}?lượng giác", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Nguyên hàm cơ bản", new(@"bảng nguyên hàm cơ bản|nguyên hàm cơ bản", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Điều kiện xác định của hàm số logarit", new(@"điều kiện[^.;\n]{0,40}?logarit|dưới dấu logarit phải dương", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Phương trình logarit", new(@"phương trình log|tổng hai logarit", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Bất phương trình mũ và logarit", new(@"nghịch biến \(đổi chiều\)|đổi chiều bất phương trình|giải bất phương trình mũ|bất phương trình logarit", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Phương trình mũ", new(@"cùng cơ số|cân bằng số mũ|đưa[^.;\n]{0,30}?về cùng cơ số", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tính giá trị biểu thức logarit", new(@"log_a\(a\^n\)|thành lũy thừa của cơ số|tính chất[^.;\n]{0,20}?logarit", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tính giá trị của hàm số tại một điểm", new(@"thay thế giá trị của biến|vào biểu thức hàm số|tính giá trị của hàm số", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tập xác định của hàm số", new(@"tập xác định|phân thức xác định|mẫu số (phải )?khác 0", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tọa độ trung điểm của đoạn thẳng", new(@"trung điểm", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tích vô hướng của hai vectơ", new(@"tích vô hướng", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Góc giữa hai vectơ", new(@"góc giữa hai vectơ|cos[^.;\n]{0,20}?góc|cos\s*[A-Z]{3}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Khoảng cách giữa hai điểm", new(@"công thức khoảng cách|khoảng cách giữa", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tìm tọa độ điểm bằng tính chất hình bình hành", new(@"hình bình hành", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Tọa độ của vectơ", new(@"tọa độ[^.;\n]{0,20}?vectơ|vectơ [A-Z]{2} =", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Đỉnh của parabol", new(@"đỉnh", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Biệt thức và số nghiệm của phương trình bậc hai", new(@"biệt thức|nghiệm kép|Δ|delta", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Bất phương trình bậc hai", new(@"bất phương trình bậc|tam thức", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Giải phương trình bậc hai", new(@"phương trình bậc (hai|2)|phương trình hoành độ giao điểm|phân tích \(x|=\s*0 nên x\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+        ("Đạo hàm và chiều biến thiên của hàm số", new(@"chiều biến thiên|đạo hàm để xét", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)),
+    ];
 
     public sealed record Observation(ulong QuestionId, List<string> Focuses, bool Correct, bool Hinted);
     public static List<string> WeakFocuses(IEnumerable<Observation> observations) => observations

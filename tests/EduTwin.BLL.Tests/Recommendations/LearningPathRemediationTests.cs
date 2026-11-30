@@ -30,6 +30,80 @@ public sealed class LearningPathRemediationTests
         Assert.Empty(LearningPathRemediation.Focuses(question));
     }
 
+    [Theory]
+    // Wording copied from the seeded Math banks (QuestionSeedTemplates /
+    // EduTwinSeedFactory.Expanded), which never set LearningFocuses.
+    [InlineData("Sử dụng bảng nguyên hàm cơ bản.", "Nguyên hàm cơ bản")]
+    [InlineData("Tìm nguyên hàm, sau đó áp dụng công thức Newton-Leibniz.", "Tính tích phân bằng công thức Newton-Leibniz")]
+    [InlineData("Biết nguyên hàm cơ bản của các hàm lượng giác.", "Nguyên hàm lượng giác")]
+    [InlineData("Áp dụng phương pháp đổi biến số để đưa tích phân về dạng cơ bản.", "Nguyên hàm, tích phân bằng đổi biến số")]
+    [InlineData("Chọn chính xác u và dv cho phương pháp từng phần. Nhớ công thức từng phần và tính chính xác các tích phân.", "Nguyên hàm, tích phân từng phần")]
+    [InlineData("Học sinh nhớ điều kiện tồn tại của biểu thức logarit là biểu thức dưới dấu logarit phải dương.", "Điều kiện xác định của hàm số logarit")]
+    [InlineData("Biến đổi số nguyên dưới dấu logarit thành lũy thừa của cơ số tương ứng. Sử dụng tính chất log_a(a^n) = n.", "Tính giá trị biểu thức logarit")]
+    [InlineData("Đưa hai vế về cùng cơ số 3. Sau đó cân bằng số mũ.", "Phương trình mũ")]
+    [InlineData("Đặt điều kiện. Dùng công thức tổng hai logarit cùng cơ số. Giải phương trình bậc 2 và đối chiếu điều kiện.", "Phương trình logarit")]
+    [InlineData("Biến đổi vế phải về cùng cơ số. Sử dụng tính chất hàm số mũ cơ số nhỏ hơn 1 nghịch biến (đổi chiều). Giải bất phương trình bậc 2.", "Bất phương trình mũ và logarit")]
+    [InlineData("Nhận biết điều kiện để phân thức xác định là mẫu số phải khác 0, từ đó giải phương trình x - 2 = 0.", "Tập xác định của hàm số")]
+    [InlineData("Hiểu giao điểm với trục hoành là nghiệm của phương trình y = 0. Giải phương trình bậc hai.", "Giải phương trình bậc hai")]
+    [InlineData("Áp dụng công thức hoành độ đỉnh -b/2a. Thay hoành độ vào hàm số để tìm tung độ.", "Đỉnh của parabol")]
+    [InlineData("Sử dụng đạo hàm để xét chiều biến thiên. Tính y', giải bất phương trình y' < 0 và kết luận.", "Đạo hàm và chiều biến thiên của hàm số")]
+    [InlineData("Hoành độ đỉnh x = -b/2a = 2; tung độ y = 2² - 4·2 + 3 = -1.", "Đỉnh của parabol")]
+    [InlineData("Δ = (-4)² - 4·2·2 = 16 - 16 = 0.", "Biệt thức và số nghiệm của phương trình bậc hai")]
+    [InlineData("x² - x - 6 = (x+2)(x-3); tam thức âm trong khoảng hai nghiệm nên nghiệm là (-2;3).", "Bất phương trình bậc hai")]
+    [InlineData("Áp dụng công thức khoảng cách: căn(3²+4²)=5.", "Khoảng cách giữa hai điểm")]
+    [InlineData("a · b = x₁x₂ + y₁y₂ = 2·3 + (-1)·4 = 6 - 4 = 2.", null)] // no standard sub-part is stated, so no focus is guessed
+    public void Focuses_DetectMathSubParts_FromSeededObjective_WithoutAuthoredLabels(string objective, string? expected)
+    {
+        var question = new Question { QuestionId = 1, Difficulty = 2, ExpectedReasoning = objective };
+        Assert.Equal(expected == null ? [] : [expected], LearningPathRemediation.Focuses(question));
+    }
+
+    [Fact]
+    public void WeakFocuses_SeparateMathSubParts_SoOnlyTheFailedPartIsRepaired()
+    {
+        var observations = new[] {
+            new LearningPathRemediation.Observation(1, ["Nguyên hàm, tích phân bằng đổi biến số"], false, false),
+            new LearningPathRemediation.Observation(2, ["Nguyên hàm, tích phân bằng đổi biến số"], false, false),
+            new LearningPathRemediation.Observation(3, ["Nguyên hàm cơ bản"], true, false),
+            new LearningPathRemediation.Observation(4, ["Nguyên hàm cơ bản"], true, false)
+        };
+        Assert.Equal(["Nguyên hàm, tích phân bằng đổi biến số"], LearningPathRemediation.WeakFocuses(observations));
+    }
+
+    [Fact]
+    public async Task MathLegacyBank_WeakSubPartCreatesFocusedChildSet_NotAnotherMainSet()
+    {
+        using var f = new LearningPathV4Fixture();
+        const string weak = "Nguyên hàm, tích phân bằng đổi biến số";
+        // Real seeded Math questions carry no LearningFocuses; the sub-part is
+        // only stated in the authored ExpectedReasoning.
+        foreach (var question in await f.Db.Questions.Where(q => q.PrimaryTopicNodeId == 201).ToListAsync())
+            question.ExpectedReasoning = question.QuestionId % 2 == 1
+                ? "Áp dụng phương pháp đổi biến số để đưa tích phân về dạng cơ bản."
+                : "Sử dụng bảng nguyên hàm cơ bản.";
+        await f.Db.SaveChangesAsync();
+        var goal = await f.Planner.CreateOrUpdateGoalAsync(f.Center, f.Student, new CreateLearningGoalRequest {
+            SubjectId = f.Math, Title = "Toán", TargetSkillIds = ["201"], AvailableMinutesPerDay = 15, AvailableDaysPerWeek = 5,
+            Schedule = new() { QuestionReuseDelayDays = 0 } });
+        var plan = await f.Planner.GeneratePathProposalAsync(f.Center, f.Student, new GeneratePathProposalRequest { GoalId = goal.GoalId, SubjectId = f.Math });
+        await f.Planner.AcceptPathProposalAsync(f.Center, f.Student, plan.ProposalId);
+        var original = plan.Milestones.SelectMany(m => m.Missions).First(m => m.Purpose == "Practice");
+        await Finish(f, original.MissionId, true, weak);
+        var missions = (await Plan(f)).Milestones.SelectMany(m => m.Missions).ToList();
+        // The bug: Math used to gain another main set here instead of a child set.
+        Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 0);
+        var branch = Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 1);
+        Assert.Equal([weak], branch.RemediationFocuses);
+        Assert.Equal(original.MissionId, branch.RemediationSourceMissionId);
+        Assert.Contains(missions, m => m.Purpose == "Study" && m.RemediationRound == 1);
+        // The child set actually issued is ~80% weak-part questions plus at most one contrast question.
+        var run = await f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(branch.MissionId));
+        var issued = run.Activities.Where(a => a.Question?.Question != null).Select(a => a.Question!.Question!).ToList();
+        Assert.True(issued.Count >= 5, $"branch issued only {issued.Count} questions");
+        Assert.Equal(issued.Count - 1, issued.Count(q => LearningPathRemediation.Focuses(
+            f.Db.Questions.Single(dbQuestion => dbQuestion.QuestionId == q.QuestionId)).Contains(weak)));
+    }
+
     [Fact]
     public void Selector_BalancesWeakParts_PrefersNewVariants_AndKeepsAContrastQuestion()
     {

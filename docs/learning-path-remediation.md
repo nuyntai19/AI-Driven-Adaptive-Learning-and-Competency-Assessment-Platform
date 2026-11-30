@@ -1,7 +1,7 @@
 # Nhánh ôn phần yếu trong lộ trình
 
 - Giáo viên gắn tối đa 5 nhãn nội dung nhỏ tại `gradingCriteria.learningFocuses` trong màn hình soạn câu. Nhãn chỉ là tên kiến thức, không chứa đáp án. Lưu trong JSON hiện có, không cần migration.
-- Với câu tiếng Anh cũ chưa có nhãn, nhận diện tên thì chuẩn xuất hiện rõ trong ExpectedReasoning do giáo viên viết. Không suy đoán từ phương án sai hay lời giải. Thiếu metadata thì tiếp tục luyện ở mức chủ đề.
+- Với câu cũ chưa có nhãn, nhận diện tên phần chuẩn xuất hiện rõ trong ExpectedReasoning do giáo viên viết: 12 thì tiếng Anh và danh mục phần Toán chuẩn (nguyên hàm/tích phân từng phần, đổi biến, Newton-Leibniz, phương trình/bất phương trình mũ–logarit, đỉnh parabol, biệt thức, tọa độ–vectơ…). Không suy đoán từ phương án sai hay lời giải. Thiếu metadata thì tiếp tục luyện ở mức chủ đề.
 - Sau bộ luyện, kiểm tra hoặc ôn chưa đạt, chọn tối đa hai phần có lỗi và tỷ lệ đúng dưới 80%. Đây là tín hiệu cần củng cố, không khẳng định một lỗi đơn lẻ chứng minh học sinh yếu.
 - Chèn nhánh ngay sau bộ nguồn: xem lại ví dụ đã biên soạn, rồi luyện theo phần yếu. Lưu bộ nguồn, gốc nhánh, số vòng và nội dung tập trung.
 - Khoảng 80% câu thuộc phần yếu, chia đều các phần, kèm một câu đối chiếu nếu có. Ưu tiên câu khác chưa làm; xáo trộn trong cùng mức ưu tiên và độ khó. Giữ phạm vi lớp/giáo trình, thời gian chờ và phần câu dành cho tự kiểm tra. Nếu thiếu câu phần yếu thì rút ngắn bộ, không âm thầm thay bằng câu khác.
