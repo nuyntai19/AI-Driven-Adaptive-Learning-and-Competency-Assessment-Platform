@@ -633,6 +633,22 @@ public sealed partial class LearningPathV4Planner(EduTwinDbContext db, TimeProvi
             decision.LearningPathId == path.LearningPathId && decision.SessionRunId != null && decision.TriggerType.StartsWith("FollowUp:"))
             .OrderByDescending(decision => decision.DecisionId).ToListAsync(cancellationToken))
             .GroupBy(decision => decision.SessionRunId!.Value).ToDictionary(group => group.Key, group => group.First());
+        var pendingRepair = LearningPathRemediation.PendingSkills(
+            runs.Where(r => followUpDecisions.ContainsKey(r.SessionRunId)).Select(r => (followUpDecisions[r.SessionRunId], r.SessionId.ToString())), missionDefinitions);
+        // Old plans inserted check repairs BEFORE the check and stored no parent.
+        // Resolve only an unambiguous persisted decision, in this read model only.
+        foreach (var stage in plan.Milestones)
+        foreach (var repair in stage.Missions.Where(m => m.IsRepair && m.RemediationSourceMissionId == null).Reverse().ToList())
+        {
+            var candidates = runs.Where(r => followUpDecisions.TryGetValue(r.SessionRunId, out var d) &&
+                d.DecisionSummary == repair.SelectionReason && d.ReasonCodes.RootElement.EnumerateArray().Any(c => c.GetString() == "TARGETED_REPAIR"))
+                .Select(r => stage.Missions.Find(m => m.MissionId == r.SessionId.ToString() && m.Purpose == "IndependentCheck"))
+                .Where(m => m != null).Distinct().ToList();
+            if (candidates.Count != 1 || candidates[0] is not {} source) continue;
+            repair.RemediationSourceMissionId = source.MissionId;
+            stage.Missions.Remove(repair);
+            stage.Missions.Insert(stage.Missions.IndexOf(source) + 1, repair);
+        }
         foreach (var milestone in plan.Milestones)
         foreach (var m in milestone.Missions)
         {
@@ -776,7 +792,8 @@ public sealed partial class LearningPathV4Planner(EduTwinDbContext db, TimeProvi
                 item.RemediationStatus = LearningPathRemediation.ProgressStatus(code, missingQuestions);
                 item.Advice = decision?.DecisionSummary ?? "Đã làm xong lượt ôn; chưa có kết luận đủ điều kiện trở lại luyện tổng hợp.";
             }
-            var checkBlock = active == null ? LearningPathRemediation.CheckBlockReason(plan, m) : null;
+            var checkBlock = active != null ? null : !plan.IsPlacement && LearningPathRemediation.BlockWhilePending(m) && pendingRepair.Contains(m.SkillId)
+                ? LearningPathRemediation.MainBlocked : LearningPathRemediation.CheckBlockReason(plan, m);
             if (checkBlock != null)
             {
                 item.CanStart = item.CanRetry = false;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { evaluateRoleGrant } from "../auth/roleDelegation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { authorizationApi } from "../api/authorizationApi";
@@ -378,10 +379,12 @@ const RolePermissionPanel = ({
   });
 
   // Permissions categorized by module
+  const targetAccountType = selected?.accountType;
   const groupedCatalog = useMemo(() => {
-    if (!catalog.length) return [];
+    if (!targetAccountType) return [];
     const searchLower = permissionSearch.trim().toLowerCase();
     const filtered = catalog.filter((permission) => {
+      if (!permission.allowedAccountTypes.includes(targetAccountType)) return false;
       if (searchLower) {
         const localizedDesc = getLocalizedPermissionDescription(
           permission.permissionCode,
@@ -402,35 +405,14 @@ const RolePermissionPanel = ({
       (groups[permission.module] ??= []).push(permission);
     }
     return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [catalog, permissionSearch]);
+  }, [catalog, permissionSearch, targetAccountType]);
 
   const actorPermissions = useMemo(() => {
     return new Set(currentUser?.permissions ?? []);
   }, [currentUser?.permissions]);
 
-  // Evaluates a permission against the current selected role and the current actor
-  // Guardrail 2: Toggle is only allowed on Active ∩ Compatible ∩ Delegable ∩ Actor Effective Permissions
-  // Existing assigned permissions outside this set remain visible read-only and preserved in payload
-  const evaluatePermission = (permission: PermissionDto) => {
-    const isActive = permission.status === "Active";
-    const isOwnerByActor = actorPermissions.has(permission.permissionCode);
-    const isDelegable = permission.isDelegable;
-    const isCompatible = selected ? permission.allowedAccountTypes.includes(selected.accountType) : false;
-    const isOutOfScope = !isOwnerByActor;
-    const isWithinDelegableSet = isActive && isCompatible && isDelegable && isOwnerByActor;
-    const isAssigned = selectedPermissions.includes(permission.permissionCode);
-    const canToggle = canManagePermissions && !selected?.isSystemRole && isWithinDelegableSet;
-
-    return {
-      isActive,
-      isOwnerByActor,
-      isDelegable,
-      isCompatible,
-      isOutOfScope,
-      isAssigned,
-      canToggle,
-    };
-  };
+  const evaluatePermission = (permission: PermissionDto) =>
+    evaluateRoleGrant(selected, permission, actorPermissions, selectedPermissions, canManagePermissions);
 
   // Toggle single permission
   const handleTogglePermission = (code: string) => {
@@ -837,13 +819,13 @@ const RolePermissionPanel = ({
                 <div>
                   <h3 className="font-bold text-[var(--cm-text)] text-base">Ma trận quyền hạn (Dynamic Permission Matrix)</h3>
                   <p className="text-xs text-[var(--cm-text-muted)]">
-                    Đã chọn <strong className="text-[var(--cm-primary)]">{selectedPermissions.length}</strong> quyền cho vai trò này.
+                    Chỉ hiển thị quyền dành cho {accountTypeLabels[selected.accountType]}. Đã chọn <strong className="text-[var(--cm-primary)]">{selectedPermissions.length}</strong> quyền cho vai trò này.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="search"
-                    placeholder="Lọc mã permission..."
+                    placeholder="Tìm mã hoặc mô tả quyền..."
                     value={permissionSearch}
                     onChange={(e) => setPermissionSearch(e.target.value)}
                     className="cm-input rounded-lg px-2.5 py-1 text-xs"
@@ -861,9 +843,6 @@ const RolePermissionPanel = ({
                   <span className="h-2 w-2 rounded-full bg-amber-500" /> Nhạy cảm
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="h-2 w-2 rounded-full bg-slate-400" /> Không tương thích
-                </span>
-                <span className="flex items-center gap-1">
                   <span className="h-2 w-2 rounded-full bg-red-500" /> Không thể ủy quyền / Vượt thẩm quyền
                 </span>
               </div>
@@ -875,7 +854,7 @@ const RolePermissionPanel = ({
                   Tài khoản của bạn chưa có quyền đọc danh mục permission (`authorization.permissions.read`).
                 </p>
               ) : groupedCatalog.length === 0 ? (
-                <p className="py-6 text-center text-xs text-[var(--cm-text-muted)]">Không tìm thấy permission phù hợp từ khóa.</p>
+                <p className="py-6 text-center text-xs text-[var(--cm-text-muted)]">Không tìm thấy quyền phù hợp với loại tài khoản {accountTypeLabels[selected.accountType]}{permissionSearch.trim() ? " và từ khóa đã nhập" : ""}.</p>
               ) : (
                 <div className="max-h-[30rem] space-y-4 overflow-y-auto rounded-xl border border-[var(--cm-border-subtle)] p-4 bg-[var(--cm-surface-raised)]/30">
                   {groupedCatalog.map(([moduleName, modulePermissions]) => {

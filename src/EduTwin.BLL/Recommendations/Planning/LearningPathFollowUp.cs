@@ -25,7 +25,8 @@ public static class LearningPathFollowUp
         if (plan.IsPlacement) return;
         var original = milestone.Missions.FirstOrDefault(m => m.MissionId == run.SessionId.ToString());
         if (original?.IsMilestoneExam == true) { await LearningPathExamFollowUp.AddAsync(db, path, plan, run, now, ct); return; }
-        if (original is { AssessedSkillIds.Count: > 0 } && !original.AssessedSkillIds.Contains(run.Session.TopicNodeId.ToString())) return;
+        var relatedPractice = original is { Purpose: "Practice", AssessedSkillIds.Count: > 0 };
+        if (!relatedPractice && original is { AssessedSkillIds.Count: > 0 } && !original.AssessedSkillIds.Contains(run.Session.TopicNodeId.ToString())) return;
         var purpose = original?.Purpose ?? run.Session.Objective;
         var trigger = $"FollowUp:{run.SessionRunId}:{outcome}";
         if (await db.PathDecisions.AnyAsync(d => d.CenterId == run.CenterId && d.LearningPathId == path.LearningPathId && d.TriggerType == trigger, ct)) return;
@@ -79,7 +80,46 @@ public static class LearningPathFollowUp
         var focuses = (original?.RemediationFocuses.Count > 0 ? original.RemediationFocuses : weakFocuses).ToList();
         var repairResult = outcome == "NeedsSupport" || outcome == "ActivityOnlyCompleted" &&
             (purpose == "Practice" || purpose == "Review" && accuracy < LearningPathPacing.ReviewPassRate);
-        if (repairResult && original != null && focuses.Count > 0)
+        if (relatedPractice && original != null)
+        {
+            // Related-topic practice is a substitute for missing questions, not evidence
+            // that the milestone's nominal skill was mastered. Use actually graded topics.
+            if (outcome != "ActivityOnlyCompleted" || !accuracy.HasValue) return;
+            if (accuracy >= LearningPathPacing.PassRate && (!original.IsRepair || original.PassStreak + 1 >= LearningPathPacing.ReadyStreak))
+            {
+                code = "RELATED_PRACTICE_DONE";
+                explanation = "Đã hoàn thành luyện tập ở các phần liên quan; kết quả không thay thế tự kiểm tra kỹ năng đích.";
+            }
+            else
+            {
+                var scope = original.AssessedSkillIds.Select(ulong.Parse).ToArray();
+                var wrongTopics = await db.IssuedItems.Where(i => i.CenterId == run.CenterId &&
+                    i.ActivityRun.SessionRunId == run.SessionRunId && i.Attempt != null && i.Attempt.IsCorrect == false)
+                    .Select(i => i.Attempt!.Question.PrimaryTopicNodeId).Distinct().ToListAsync(ct);
+                var topics = accuracy >= LearningPathPacing.PassRate ? scope : scope.Intersect(wrongTopics).ToArray();
+                if (topics.Length == 0) topics = scope;
+                var pool = await LearningPathV4Data.QuestionsAsync(db, run.CenterId, run.StudentId, path.SubjectId, topics, run.Session.ClassId, ct);
+                var size = (uint)Math.Min(pool.Count, Math.Max(1u, original.QuestionCount));
+                if (lastSet >= LearningPathPacing.MaxSetsPerSkill || size == 0)
+                {
+                    code = "FOCUS_REPAIR_SUPPORT";
+                    explanation = "Chưa đủ điều kiện tiếp tục bộ ôn phần liên quan. Cần giáo viên xem lại ngân hàng câu hỏi và kết quả luyện.";
+                }
+                else
+                {
+                    var names = await db.KnowledgeNodes.Where(n => n.CenterId == run.CenterId && n.SubjectId == path.SubjectId && topics.Contains(n.NodeId))
+                        .OrderBy(n => n.NodeId).Select(n => n.NodeName).ToListAsync(ct);
+                    next = Set($"Rèn lại: {string.Join(", ", names)}", original.TargetDifficulty ?? 2, true, accuracy >= LearningPathPacing.PassRate ? original.PassStreak + 1 : 0);
+                    next.QuestionCount = size; next.EstimatedMinutes = size * LearningPathPacing.MinutesPerQuestion; next.CanStart = true;
+                    next.AssessedSkillIds = topics.Select(id => id.ToString()).ToList();
+                    next.RemediationSourceMissionId = original.MissionId;
+                    next.RemediationRootMissionId = original.RemediationRootMissionId ?? original.MissionId;
+                    explanation = $"Bộ vừa làm đạt {pct}%. Ôn các chủ đề thực sự được hỏi; đạt hai bộ ôn liên tiếp từ 80% trước khi tự kiểm tra.";
+                    code = "FOCUS_REPAIR_BRANCH";
+                }
+            }
+        }
+        else if (repairResult && original != null && focuses.Count > 0)
         {
             milestone.ReadyForCheck = false;
             if (purpose == "Review") milestone.IsSelfAssessedCheck = false;
@@ -245,6 +285,7 @@ public static class LearningPathFollowUp
         {
             if (mission == null) continue;
             mission.SelectionReason = reason;
+            if (code == "TARGETED_REPAIR" && mission == next) mission.RemediationSourceMissionId = original?.MissionId;
             if (original?.SourceExamAssignmentId is { } examId && mission.IsRepair)
                 mission.SourceExamAssignmentId = examId;
             // New practice sets sit before the check so the route reads in learning order; reviews and checks go last.

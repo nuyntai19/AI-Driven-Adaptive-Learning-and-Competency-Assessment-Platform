@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getStudentTwin, getStudentTwinHistory } from "../api/digitalTwinApi";
 import { getStudentDashboard } from "../api/dashboardsApi";
+import { useAuthStore } from "../stores/authStore";
+import { canAccess } from "../auth/capabilities";
 import type { StudentTwinDataDto, TwinUpdateHistoryItemDto } from "../types/digitalTwin";
 import { StudentSubjectRequiredState } from "../components/student/StudentSubjectRequiredState";
 import { organizationApi } from "../api/organizationApi";
@@ -35,6 +37,9 @@ const STATUS_BAR: Record<TopicMasteryStatus, string> = {
 
 export const StudentTwinPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const user = useAuthStore((state) => state.user);
+  const canViewDashboard = canAccess(user, { allOf: ["dashboards.student.read_own"] });
+  const canEditGoal = canAccess(user, { allOf: ["twin.student.update_own"] });
   const selectedSubjectId = searchParams.get("subjectId") || "";
   const selectedClassId = searchParams.get("classId") || "";
   const isHistoryView = searchParams.get("history") === "true";
@@ -63,10 +68,10 @@ export const StudentTwinPage: React.FC = () => {
   const dashboardQuery = useQuery({
     queryKey: ["studentDashboard", selectedSubjectId, searchParams.get("classId") || "", searchParams.get("history") === "true"],
     queryFn: () => getStudentDashboard(selectedSubjectId, searchParams.get("classId") || undefined, searchParams.get("history") === "true"),
-    enabled: !!selectedSubjectId,
+    enabled: !!selectedSubjectId && canViewDashboard,
   });
 
-  const studentId = dashboardQuery.data?.student.studentId || "";
+  const studentId = twinData?.studentId || "";
   const goalsQuery = useQuery({
     queryKey: ["student-subject-goals", studentId],
     queryFn: () => organizationApi.listStudentSubjectGoals(studentId),
@@ -98,6 +103,7 @@ export const StudentTwinPage: React.FC = () => {
   });
 
   const handleSaveGoal = () => {
+    if (!canEditGoal || !studentId) return;
     const target = Number(targetScoreInput);
     const days = Number(remainingDaysInput);
     if (!Number.isFinite(target) || target < 0 || target > 10 || !Number.isInteger(days) || days < 1 || days > 3650) {
@@ -157,7 +163,7 @@ export const StudentTwinPage: React.FC = () => {
     );
   }
 
-  if (twinError || dashboardQuery.isError || !twinData || !dashboardQuery.data) {
+  if (twinError || !twinData) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-12 student-shell">
         <div role="alert" className="st-card p-8 text-center">
@@ -187,7 +193,7 @@ export const StudentTwinPage: React.FC = () => {
     );
   }
 
-  const { subject, goal, progressLine, academicContext } = dashboardQuery.data;
+  const { subject, goal, progressLine = [], academicContext } = (canViewDashboard && dashboardQuery.data) || {};
   const behaviorTwin = twinData.behavior;
   const topics = twinData.topics.map((topic) => ({
     ...topic,
@@ -207,8 +213,8 @@ export const StudentTwinPage: React.FC = () => {
   const visibleHistory =
     historyData?.slice((currentHistoryPage - 1) * historyPageSize, currentHistoryPage * historyPageSize) ?? [];
 
-  const currentPercent = Math.min(100, Math.max(0, (goal.currentPredictedScore / 10) * 100));
-  const targetPercent = Math.min(100, Math.max(0, (goal.targetScore / 10) * 100));
+  const currentPercent = goal ? Math.min(100, Math.max(0, goal.currentPredictedScore * 10)) : 0;
+  const targetPercent = goal ? Math.min(100, Math.max(0, goal.targetScore * 10)) : 0;
   const filterChoices: Array<{ value: TopicMasteryStatus | "all"; label: string; count: number }> = [
     { value: "all", label: "Tất cả", count: topics.length },
     ...TOPIC_FILTERS.map((value) => ({ value, label: TOPIC_STATUS_LABELS[value], count: countByStatus(value) })),
@@ -232,7 +238,7 @@ export const StudentTwinPage: React.FC = () => {
     <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5 min-w-0 student-shell">
       <header className="st-page-intro st-rise flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <p className="st-eyebrow">Bản sao số năng lực · {subject.subjectName}{classInView ? ` · ${classInView.className}` : ""}</p>
+          <p className="st-eyebrow">Bản sao số năng lực{subject ? ` · ${subject.subjectName}` : ""}{classInView ? ` · ${classInView.className}` : ""}</p>
           <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight sm:text-3xl [font-family:var(--student-font-display)]">
             Hồ sơ <span className="st-grad-text">năng lực</span>
           </h1>
@@ -242,6 +248,8 @@ export const StudentTwinPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsGoalEditorOpen((open) => !open)}
+            disabled={!canEditGoal || !studentId}
+            title={!canEditGoal ? "Vai trò chỉ được xem, không được sửa mục tiêu." : undefined}
             aria-expanded={isGoalEditorOpen}
             className={OUTLINE}
           >
@@ -254,7 +262,7 @@ export const StudentTwinPage: React.FC = () => {
         </div>
       </header>
 
-      {isGoalEditorOpen && (
+      {canEditGoal && isGoalEditorOpen && (
         <div className={PANEL}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="flex-1 text-xs font-bold text-[var(--student-ink)]">
@@ -290,7 +298,7 @@ export const StudentTwinPage: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-        <section aria-labelledby="twin-goal-heading" className={`${PANEL} st-spot st-rise lg:col-span-5`} style={{ "--d": 1 } as React.CSSProperties}>
+        {goal && <section aria-labelledby="twin-goal-heading" className={`${PANEL} st-spot st-rise lg:col-span-5`} style={{ "--d": 1 } as React.CSSProperties}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="twin-goal-heading" className="text-base font-bold">Tiến tới mục tiêu</h2>
             {latestChange !== null && Math.abs(latestChange) >= 0.05 && (
@@ -337,7 +345,7 @@ export const StudentTwinPage: React.FC = () => {
             <span className="tabular-nums">{goal.hasPrediction === false ? "Chưa đủ dữ liệu dự báo" : goal.hasGoal ? `Cần thêm ${Math.max(0, goal.targetScore - goal.currentPredictedScore).toFixed(1)} điểm` : "Hãy chọn Đặt mục tiêu"}</span>
           </div>
           {goal.forecastMessage && <p className="mt-3 text-xs leading-relaxed text-[var(--student-ink-secondary)]">{goal.forecastMessage}</p>}
-        </section>
+        </section>}
 
         <section aria-labelledby="twin-behavior-heading" className={`${PANEL} st-spot st-rise lg:col-span-7`} style={{ "--d": 2 } as React.CSSProperties}>
           <div className="flex flex-wrap items-center justify-between gap-2">

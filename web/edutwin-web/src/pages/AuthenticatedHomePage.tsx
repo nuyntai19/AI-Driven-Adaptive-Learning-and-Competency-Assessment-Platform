@@ -1,4 +1,7 @@
 import { loginPathFor } from "../auth/loginPortal";
+import { teacherHome } from "../routes/teacherNavigation";
+import { centerHome } from "../routes/centerNavigation";
+import { studentHome } from "../routes/studentNavigation";
 import { useState } from "react";
 import { useNavigate, Link, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,17 +45,17 @@ export const AuthenticatedHomePage = () => {
 
   const isStudent = user.accountType === "Student";
   if (isStudent) {
-    return <Navigate to="/hoc-tap/tong-quan" replace />;
+    return <Navigate to={studentHome(user.permissions)} replace />;
   }
 
   const isTeacher = user.accountType === "Teacher";
   if (isTeacher) {
-    return <Navigate to="/giao-vien/lop-hoc" replace />;
+    return <Navigate to={teacherHome(user.permissions)} replace />;
   }
 
   const isCenterManager = user.accountType === "CenterManager";
   if (isCenterManager) {
-    return <Navigate to="/quan-ly/tong-quan-trung-tam" replace />;
+    return <Navigate to={centerHome(user.permissions)} replace />;
   }
 
   const handleLogout = async () => {

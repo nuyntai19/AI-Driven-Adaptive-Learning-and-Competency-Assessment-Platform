@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { evaluateRoleGrant } from "../src/auth/roleDelegation.ts";
 import { permissions } from "../src/auth/permissions.ts";
 import { canAccess } from "../src/auth/capabilities.ts";
 import type { EvidenceDecisionDto, TeacherReviewQueueItemDto, TeacherOverrideRequest } from "../src/types/reviews.ts";
@@ -336,18 +337,8 @@ test("9. Permission Matrix Guardrail 2: Toggle allowed only on Active ∩ Compat
     "twin.reasoning.review",
   ]);
 
-  const evaluatePermission = (permission: PermissionDto) => {
-    const isActive = permission.status === "Active";
-    const isOwnerByActor = actorPermissions.has(permission.permissionCode);
-    const isDelegable = permission.isDelegable;
-    const isCompatible = permission.allowedAccountTypes.includes(targetRole.accountType);
-    const isOutOfScope = !isOwnerByActor;
-    const isWithinDelegableSet = isActive && isCompatible && isDelegable && isOwnerByActor;
-    const isAssigned = targetRole.permissionCodes.includes(permission.permissionCode);
-    const canToggle = !targetRole.isSystemRole && isWithinDelegableSet;
-
-    return { isActive, isOwnerByActor, isDelegable, isCompatible, isOutOfScope, isAssigned, canToggle };
-  };
+  const evaluatePermission = (permission: PermissionDto) =>
+    evaluateRoleGrant(targetRole, permission, actorPermissions, targetRole.permissionCodes, true);
 
   // Case A: Permission in intersection (Active, Compatible with Teacher, Delegable, Owned by Actor)
   const permA: PermissionDto = {
@@ -389,7 +380,15 @@ test("9. Permission Matrix Guardrail 2: Toggle allowed only on Active ∩ Compat
     permissionCode: "admin.override.perm",
   };
   const evalD = evaluatePermission(permD);
-  assert.equal(evalD.canToggle, false, "Actor lacks perm -> cannot toggle");
+  assert.equal(evalD.canToggle, true, "Compatible delegable teacher permission need not be held by the manager");
+  const grantFor = (role: AuthorizationRoleDto, perm: PermissionDto, manage = true) =>
+    evaluateRoleGrant(role, perm, new Set(), [], manage).canToggle;
+  assert.ok(grantFor(targetRole, { ...permA, permissionCode: "curriculum.questions.read" }));
+  assert.ok(!grantFor({ ...targetRole, accountType: "CenterManager" }, permA));
+  assert.ok(!grantFor({ ...targetRole, accountType: "Student" }, permA));
+  assert.ok(!grantFor(targetRole, { ...permA, permissionCode: "platform.centers.read" }));
+  assert.ok(!grantFor(targetRole, permA, false));
+  assert.ok(!grantFor({ ...targetRole, isSystemRole: true }, permA));
   assert.equal(evalD.isAssigned, true, "Assigned out-of-scope perm must remain marked assigned");
 
   // Case E: Target Role is System Role -> CANNOT toggle anything

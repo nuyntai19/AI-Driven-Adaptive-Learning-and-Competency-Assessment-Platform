@@ -312,7 +312,7 @@ function LearningPathWorkspace({ subject, examId }: { subject: SubjectDto; examI
           {!!m.remediationFocuses?.length && <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">Tập trung: {m.remediationFocuses.join(" + ")}</p>}
           {m.remediationOriginLabel && <p className="mt-1 text-xs text-[var(--student-muted)]">{m.remediationOriginLabel}</p>}
           <p className="mt-0.5 text-xs text-[var(--student-muted)]">
-            {m.questionCount > 0 ? `${m.remediationRound && m.purpose === "Practice" ? `Bài tập ôn vòng ${m.remediationRound} · ` : m.setNumber ? `Bộ luyện chính ${m.setNumber}${m.estimatedSets ? ` (dự kiến ${m.estimatedSets} bộ)` : ""} · ` : ""}${m.questionCount} câu · khoảng ${m.questionCount * 2 > 0 && (m.purpose === "Practice" || m.purpose === "Review") ? m.questionCount * 2 : m.estimatedDurationMinutes} phút` : `khoảng ${m.estimatedDurationMinutes} phút`}
+            {m.questionCount > 0 ? `${m.remediationRound && m.purpose === "Practice" ? `Bài tập ôn vòng ${m.remediationRound} · ` : repair && m.purpose === "Practice" ? "Bộ rèn lại · " : m.setNumber ? `Bộ luyện chính ${m.setNumber}${m.estimatedSets ? ` (dự kiến ${m.estimatedSets} bộ)` : ""} · ` : ""}${m.questionCount} câu · khoảng ${m.questionCount * 2 > 0 && (m.purpose === "Practice" || m.purpose === "Review") ? m.questionCount * 2 : m.estimatedDurationMinutes} phút` : `khoảng ${m.estimatedDurationMinutes} phút`}
             {m.availableFrom ? ` · hẹn ôn ${new Date(m.availableFrom).toLocaleDateString("vi-VN")}` : ""}
           </p>
           {st === "fail" && <span className="mt-1.5 inline-block rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">Chưa đạt</span>}

@@ -46,7 +46,7 @@ test("Phase 11: StudentDashboardPage layout, stat cards, radar and progress resp
 
 test("Phase 12: Subject filter only offers the student's subjects and has no 'Toàn bộ'", () => {
   assert.doesNotMatch(layoutSource, /Toàn bộ<\/option>/);
-  assert.match(layoutSource, /useStudentSubjects\(isHistory\)/);
+  assert.match(layoutSource, /useStudentSubjects\(isHistory, showContext\)/);
   assert.match(layoutSource, /resolveStudentSubjectId\(subjects, activeSubjectId/);
 });
 
@@ -80,7 +80,8 @@ test("Phase 14: Responsive 2-tier header architecture prevents item overlap", ()
 
   // The separate context row is visible on every width; no duplicate selectors.
   assert.doesNotMatch(layoutSource, /data-testid="student-subject-selector-desktop"/);
-  assert.match(layoutSource, /\{!isAccountPage && <div className="pt-2">/);
+  assert.match(layoutSource, /const showContext = !lockedPage && !isAccountPage && grants.includes\(permissions.dashboardsStudentRead\)/);
+  assert.match(layoutSource, /\{showContext && <div className="pt-2">/);
   assert.match(layoutSource, /data-testid="student-subject-selector-sub"/);
 
   // No breakpoint gap: desktop nav, hamburger and phone tab bar switch at the same width.

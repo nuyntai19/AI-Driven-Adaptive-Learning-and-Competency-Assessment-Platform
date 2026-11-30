@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { paginationItems } from "../../utils/pagination";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -683,13 +684,13 @@ export function TeacherQuestionBankView() {
                       </button>
                     )}
 
-                    {(canUpdate || q.createdByTeacherId !== actorId) && (
+                    {canRead && (
                       <button
                         type="button"
                         onClick={() => navigate(`/giao-vien/cau-hoi/${q.questionId}`)}
                         className="th-secondary-button text-xs py-1 px-3 font-bold hover:bg-[var(--at-secondary-wash)]"
                       >
-                        {q.createdByTeacherId === actorId ? "Chỉnh sửa →" : "Xem bản gốc →"}
+                        {canUpdate && q.createdByTeacherId === actorId && q.status === "Draft" ? "Chỉnh sửa →" : "Xem bản gốc →"}
                       </button>
                     )}
                   </div>
@@ -707,7 +708,7 @@ export function TeacherQuestionBankView() {
             Hiển thị <strong>{displayedQuestions.length}</strong> / <strong>{totalItems}</strong> câu hỏi
           </span>
 
-          <div className="flex items-center gap-1.5">
+          <nav aria-label="Phân trang ngân hàng câu hỏi" className="flex flex-wrap justify-center items-center gap-1.5">
             <button
               type="button"
               onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -717,12 +718,14 @@ export function TeacherQuestionBankView() {
               ← Trước
             </button>
 
-            {Array.from({ length: Math.min(5, totalPages) }, (_, idx) => {
-              const pageNum = idx + 1;
+            {paginationItems(page, totalPages).map((pageNum) => {
+              if (typeof pageNum !== "number") return <span key={pageNum} aria-hidden="true">…</span>;
               const isCurrentPage = page === pageNum;
               return (
                 <button
                   key={pageNum}
+                  aria-label={`Trang ${pageNum}`}
+                  aria-current={isCurrentPage ? "page" : undefined}
                   type="button"
                   onClick={() => setPage(pageNum)}
                   className={`grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-[var(--th-border)] text-xs font-black transition-all ${
@@ -736,23 +739,6 @@ export function TeacherQuestionBankView() {
               );
             })}
 
-            {totalPages > 5 && (
-              <>
-                <span className="px-1 text-[var(--th-text-muted)] font-bold">...</span>
-                <button
-                  type="button"
-                  onClick={() => setPage(totalPages)}
-                  className={`grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-[var(--th-border)] text-xs font-black transition-all ${
-                    page === totalPages
-                      ? "bg-[var(--at-accent)] text-slate-950 shadow-sm"
-                      : "bg-[var(--th-surface)] text-[var(--th-text)] hover:bg-[var(--at-secondary-wash)]"
-                  }`}
-                >
-                  {totalPages}
-                </button>
-              </>
-            )}
-
             <button
               type="button"
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
@@ -761,7 +747,7 @@ export function TeacherQuestionBankView() {
             >
               Sau →
             </button>
-          </div>
+          </nav>
         </div>
       )}
 

@@ -10,89 +10,7 @@ import { NotificationBell } from "../components/notifications/NotificationBell";
 import { useAuthStore } from "../stores/authStore";
 import { useModalAccessibility } from "../utils/useModalAccessibility";
 
-interface TeacherNavigationItem {
-  label: string;
-  to: string;
-  permissions: readonly string[];
-  permissionMode?: "all" | "any";
-  match: (pathname: string) => boolean;
-  icon?: string;
-}
-
-interface TeacherNavigationGroup {
-  label: string;
-  items: TeacherNavigationItem[];
-}
-
-const startsWith = (prefix: string) => (pathname: string) => pathname.startsWith(prefix);
-
-const teacherNavigationGroups: TeacherNavigationGroup[] = [
-  { label: "Thông tin", items: [
-    { label: "Thông báo", to: "/giao-vien/thong-bao", permissions: [permissions.notificationsReadOwn], match: startsWith("/giao-vien/thong-bao") },
-    { label: "Nhật ký hoạt động", to: "/giao-vien/nhat-ky-hoat-dong", permissions: [permissions.activityReadScoped], match: startsWith("/giao-vien/nhat-ky-hoat-dong") },
-  ] },
-  {
-    label: "Giảng dạy & Lớp học",
-    items: [
-      {
-        label: "Lớp học phụ trách",
-        to: "/giao-vien/lop-hoc",
-        permissions: [permissions.dashboardsTeacherRead, permissions.classesRead],
-        permissionMode: "any",
-        match: (pathname) => pathname === "/giao-vien/lop-hoc" || /^\/giao-vien\/lop-hoc\/[^/]+/.test(pathname),
-      },
-      {
-        label: "Quản lý học sinh",
-        to: "/giao-vien/hoc-sinh",
-        permissions: [permissions.classesRead, permissions.studentsRead],
-        match: (pathname) => pathname === "/giao-vien/hoc-sinh" || /^\/giao-vien\/hoc-sinh\/[^/]+/.test(pathname),
-      },
-      { label: "Thống kê và báo cáo", to: "/giao-vien/bao-cao",
-        permissions: [permissions.classesRead, permissions.studentsRead], match: startsWith("/giao-vien/bao-cao") },
-    ],
-  },
-  {
-    label: "Học thuật & Đề thi",
-    items: [
-      {
-        label: "Ngân hàng câu hỏi",
-        to: "/giao-vien/cau-hoi",
-        permissions: [permissions.questionsRead],
-        match: startsWith("/giao-vien/cau-hoi"),
-      },
-      {
-        label: "Giáo trình môn học",
-        to: "/giao-vien/giao-trinh",
-        permissions: [permissions.curriculumsRead],
-        match: startsWith("/giao-vien/giao-trinh"),
-      },
-      {
-        label: "Đồ thị tri thức",
-        to: "/giao-vien/do-thi-tri-thuc",
-        permissions: [permissions.subjectsRead],
-        match: startsWith("/giao-vien/do-thi-tri-thuc"),
-      },
-    ],
-  },
-  {
-    label: "Đánh giá & Chấm bài",
-    items: [
-      {
-        label: "Danh sách bài tập",
-        to: "/giao-vien/bai-tap",
-        permissions: [permissions.assignmentsRead],
-        match: startsWith("/giao-vien/bai-tap"),
-      },
-      {
-        label: "Hàng đợi chấm bài",
-        to: "/giao-vien/cham-bai",
-        permissions: [permissions.teacherReviewsRead, permissions.twinReasoningReview],
-        permissionMode: "any",
-        match: startsWith("/giao-vien/cham-bai"),
-      },
-    ],
-  },
-];
+import { teacherNavigationGroups, teacherCanOpen, type TeacherNavigationGroup } from "../routes/teacherNavigation";
 
 function initials(displayName?: string, username?: string) {
   const parts = displayName?.trim().split(/\s+/).filter(Boolean) ?? [];
@@ -141,6 +59,7 @@ function TeacherNavigation({
                       }`}
                     />
                     {item.label}
+                    {item.locked && <span className="ml-auto text-xs" aria-label="Chưa được cấp quyền" title="Chưa được cấp quyền">🔒</span>}
                   </Link>
                 </li>
               );
@@ -186,8 +105,6 @@ function ShellSidebar({
 
 export function TeacherLayout() {
   const user = useAuthStore((state) => state.user);
-  const hasAnyPermission = useAuthStore((state) => state.hasAnyPermission);
-  const hasAllPermissions = useAuthStore((state) => state.hasAllPermissions);
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -207,7 +124,8 @@ export function TeacherLayout() {
   });
 
   const centerQuery = useQuery({
-    queryKey: ["center-profile-for-teacher"],
+    queryKey: ["center-profile-for-teacher", user?.centerId, user?.userId],
+    enabled: !!user?.centerId && user.permissions.includes(permissions.centerRead),
     queryFn: organizationApi.getCurrentCenter,
     staleTime: 60_000,
   });
@@ -235,17 +153,10 @@ export function TeacherLayout() {
 
   const visibleGroups = useMemo(
     () =>
-      teacherNavigationGroups
-        .map((group) => ({
-          ...group,
-          items: group.items.filter((item) =>
-            item.permissionMode === "any"
-              ? hasAnyPermission(item.permissions)
-              : hasAllPermissions(item.permissions)
-          ),
-        }))
-        .filter((group) => group.items.length > 0),
-    [hasAllPermissions, hasAnyPermission]
+      teacherNavigationGroups.map(group => ({
+        ...group, items: group.items.map(item => ({ ...item, locked: !teacherCanOpen(item, user?.permissions ?? []) })),
+      })),
+    [user?.permissions]
   );
 
   const activeItem = visibleGroups.flatMap((group) => group.items).find((item) => item.match(location.pathname));

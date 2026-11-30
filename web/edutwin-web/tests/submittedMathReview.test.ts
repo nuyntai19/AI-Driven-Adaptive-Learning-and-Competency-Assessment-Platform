@@ -30,6 +30,16 @@ const { RichMathText } = await import(`data:text/javascript;base64,${Buffer.from
 
 const answer = String.raw`(\frac{x^2}{2})\cdot\ln(x)-\frac{x^2}{4}+C`;
 
+test("bank prose renders a fraction inside cosine without swallowing its closing delimiter", () => {
+  for (const d of [3, 4]) {
+    const content = "Khoảng cách giữa hai đỉnh liên tiếp của đồ thị y=cos(x/" + d + ") bằng bao nhiêu lần π?";
+    const output = renderToStaticMarkup(React.createElement(RichMathText, { content }));
+    assert.match(output, /<mfrac>/);
+    assert.doesNotMatch(output, /katex-error/);
+    assert.ok(output.includes("\\frac{x}{" + d + "}\\right)"));
+  }
+});
+
 test("canonical antiderivative LaTeX is preserved, never rewritten into a newline command", () => {
   assert.equal(normalizeMathExpression(answer).latex, answer);
   for (const command of ["ln", "sin", "cos", "tan", "cot"]) {

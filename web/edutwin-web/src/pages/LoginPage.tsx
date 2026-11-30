@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from "react";
+import { teacherHome } from "../routes/teacherNavigation";
+import { centerHome } from "../routes/centerNavigation";
+import { studentHome } from "../routes/studentNavigation";
 import { useNavigate, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { login, getCurrentUser } from "../auth/authApi";
@@ -255,13 +258,13 @@ export const LoginPage = () => {
 
   if (sessionStatus === "authenticated" && !isLoading) {
     if (user?.accountType === "CenterManager") {
-      return <Navigate to="/quan-ly/tong-quan-trung-tam" replace />;
+      return <Navigate to={centerHome(user.permissions)} replace />;
     }
     if (user?.accountType === "Student") {
-      return <Navigate to="/hoc-tap/tong-quan" replace />;
+      return <Navigate to={studentHome(user.permissions)} replace />;
     }
     if (user?.accountType === "Teacher") {
-      return <Navigate to="/giao-vien/lop-hoc" replace />;
+      return <Navigate to={teacherHome(user.permissions)} replace />;
     }
     return <Navigate to="/" replace />;
   }
@@ -294,11 +297,11 @@ export const LoginPage = () => {
       await getCurrentUser();
       const currentUser = useAuthStore.getState().user;
       if (currentUser?.accountType === "CenterManager") {
-        navigate("/quan-ly/tong-quan-trung-tam", { replace: true });
+        navigate(centerHome(currentUser.permissions), { replace: true });
       } else if (currentUser?.accountType === "Student") {
-        navigate("/hoc-tap/tong-quan", { replace: true });
+        navigate(studentHome(currentUser.permissions), { replace: true });
       } else if (currentUser?.accountType === "Teacher") {
-        navigate("/giao-vien/lop-hoc", { replace: true });
+        navigate(teacherHome(currentUser.permissions), { replace: true });
       } else {
         navigate("/", { replace: true });
       }

@@ -205,13 +205,13 @@ public sealed class LearningPathRemediationTests
         Assert.Contains(agenda.Missions, m => m.MissionId == second.MissionId && m.RemediationStatus == "NeedsPractice");
         Assert.False(Assert.Single(agenda.Missions, m => m.Purpose == "IndependentCheck").CanStart);
     }
-    private static async Task<V4SessionEvaluationResultDto> Finish(LearningPathV4Fixture fixture, string missionId, bool missWeak)
+    private static async Task<V4SessionEvaluationResultDto> Finish(LearningPathV4Fixture fixture, string missionId, bool missWeak, string weak = "Hiện tại tiếp diễn")
     {
         var run = await fixture.Execution.StartMissionAsync(fixture.Center, fixture.Student, Guid.Parse(missionId));
         foreach (var activity in run.Activities)
         {
             var question = await fixture.Db.Questions.SingleAsync(q => q.QuestionId == activity.Question!.Question!.QuestionId);
-            var wrong = missWeak && question.GradingCriteria.LearningFocuses.Contains("Hiện tại tiếp diễn");
+            var wrong = missWeak && LearningPathRemediation.Focuses(question).Contains(weak);
             await fixture.Execution.SubmitActivityAsync(fixture.Center, fixture.Student, activity.ActivityRunId,
                 new SubmitActivityRequest { ClientSubmissionId = Guid.NewGuid(), QuestionId = question.QuestionId, FinalAnswer = wrong ? "wrong" : question.CorrectAnswer });
         }
@@ -224,6 +224,65 @@ public sealed class LearningPathRemediationTests
 
     private static async Task<PathProposalDto> Plan(LearningPathV4Fixture fixture) => JsonSerializer.Deserialize<PathProposalDto>(
         (await fixture.Db.LearningPaths.SingleAsync(path => path.Status == LearningPathStatus.Active)).PlanJson!.RootElement.GetRawText(), LearningPathV4Data.Json)!;
+
+    [Fact]
+    public async Task RelatedTopicPractice_AllWrongCreatesItsOwnChildBeforeTakingCheck()
+    {
+        using var f = new LearningPathV4Fixture();
+        var parent = await f.Activate("Practice", "101");
+        var path = await f.Db.LearningPaths.SingleAsync(p => p.Status == LearningPathStatus.Active);
+        var plan = await Plan(f);
+        var steps = plan.Milestones.SelectMany(m => m.Missions).ToList();
+        steps.Single(m => m.MissionId == parent.MissionId).AssessedSkillIds = ["102"];
+        path.PlanJson = JsonSerializer.SerializeToDocument(plan, LearningPathV4Data.Json);
+        foreach (var q in await f.Db.Questions.Where(q => q.PrimaryTopicNodeId == 102).ToListAsync())
+            q.GradingCriteria = new() { LearningFocuses = ["synthetic-focus"] };
+        await f.Db.SaveChangesAsync();
+        var result = await Finish(f, parent.MissionId, true, "synthetic-focus");
+        Assert.Equal(0m, result.PracticeAccuracy);
+        steps = (await Plan(f)).Milestones.SelectMany(m => m.Missions).ToList();
+        var child = Assert.Single(steps, m => m.RemediationSourceMissionId == parent.MissionId);
+        Assert.Equal(["102"], child.AssessedSkillIds);
+        var check = steps.Single(m => m.Purpose == "IndependentCheck");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(check.MissionId)));
+        Assert.False((await f.Planner.GetLearningAgendaAsync(f.Center, f.Student, f.English)).Missions.Single(m => m.MissionId == check.MissionId).CanStart);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BothSubjects_WeakSetCreatesFocusedPractice_NotAnotherMainSet(bool math)
+    {
+        using var f = new LearningPathV4Fixture();
+        var subject = math ? f.Math : f.English;
+        ulong skill = math ? 201ul : 101ul;
+        var weak = math ? "Ứng dụng hình học của tích phân" : "Hiện tại tiếp diễn";
+        foreach (var question in await f.Db.Questions.Where(q => q.PrimaryTopicNodeId == skill).ToListAsync())
+            question.ExpectedReasoning = math ? "Dùng tích phân để tính diện tích hình phẳng." : "Use the present continuous.";
+        await f.Db.SaveChangesAsync();
+        var goal = await f.Planner.CreateOrUpdateGoalAsync(f.Center, f.Student, new CreateLearningGoalRequest {
+            SubjectId = subject, Title = weak, TargetSkillIds = [skill.ToString()], AvailableMinutesPerDay = 15, AvailableDaysPerWeek = 5,
+            Schedule = new() { QuestionReuseDelayDays = 0 } });
+        var plan = await f.Planner.GeneratePathProposalAsync(f.Center, f.Student, new GeneratePathProposalRequest { GoalId = goal.GoalId, SubjectId = subject });
+        await f.Planner.AcceptPathProposalAsync(f.Center, f.Student, plan.ProposalId);
+        var original = plan.Milestones.SelectMany(m => m.Missions).First(m => m.Purpose == "Practice");
+        await Finish(f, original.MissionId, true, weak);
+        var missions = (await Plan(f)).Milestones.SelectMany(m => m.Missions).ToList();
+        Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 0);
+        var branch = Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 1);
+        Assert.Equal([weak], branch.RemediationFocuses);
+        var agenda = await f.Planner.GetLearningAgendaAsync(f.Center, f.Student, subject);
+        Assert.False(agenda.Missions.Single(m => m.MissionId == original.MissionId).CanRetry);
+        var blocked = await Assert.ThrowsAsync<InvalidOperationException>(() => f.Execution.StartMissionAsync(f.Center, f.Student,
+            Guid.Parse(original.MissionId), new StartMissionRequest { Retry = true }));
+        Assert.Equal(LearningPathRemediation.MainBlocked, blocked.Message);
+        var check = missions.First(m => m.Purpose == "IndependentCheck");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(check.MissionId)));
+        await Finish(f, branch.MissionId, false, weak);
+        missions = (await Plan(f)).Milestones.SelectMany(m => m.Missions).ToList();
+        Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 0);
+        Assert.Contains(missions, m => m.Purpose == "Practice" && m.RemediationRound == 2);
+    }
 
     [Fact]
     public async Task FailedPart_BranchesIntoFocusedStudyAndPractice_ThenReturnsAfterVerifiedPractice()

@@ -69,6 +69,17 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
             ?? throw new InvalidOperationException("Nhiệm vụ không có trong bản kế hoạch đã xác nhận.");
         var checkBlock = LearningPathRemediation.CheckBlockReason(plan!, definition);
         if (checkBlock != null) throw new InvalidOperationException(checkBlock);
+        if (!plan!.IsPlacement && LearningPathRemediation.BlockWhilePending(definition))
+        {
+            var events = await (from d in db.PathDecisions.AsNoTracking()
+                join r in db.LearningPathSessionRuns.AsNoTracking() on d.SessionRunId equals (ulong?)r.SessionRunId
+                where d.CenterId == centerId && r.CenterId == centerId && r.StudentId == studentId &&
+                    d.LearningPathId == session.LearningPathId && r.Session.LearningPathId == session.LearningPathId && d.TriggerType.StartsWith("FollowUp:")
+                select new { Decision = d, r.SessionId }).ToListAsync(cancellationToken);
+            if (LearningPathRemediation.PendingSkills(events.Select(e => (e.Decision, e.SessionId.ToString())),
+                plan!.Milestones.SelectMany(m => m.Missions).ToDictionary(m => m.MissionId)).Contains(definition.SkillId))
+                throw new InvalidOperationException(LearningPathRemediation.MainBlocked);
+        }
         if (!definition.CanStart && definition.Purpose is not ("Practice" or "Review" or "IndependentCheck")) throw new InvalidOperationException(definition.SelectionReason);
         if (definition.Deferred) throw new InvalidOperationException("Nhiệm vụ này đã hoãn vì vượt ngân sách học. Hãy điều chỉnh phạm vi hoặc lịch học trước.");
         if (definition.TimeLimitMinutes.HasValue)

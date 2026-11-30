@@ -83,7 +83,9 @@ export function normalizeMathExpression(raw: string): { latex: string; trailingP
   s = s.replace(/\bcot\(([^)]+)\)/g, "\\cot\\left($1\\right)");
 
   // Handle fractions like (x^2/2) or 1 / (x - 2) or x^2/4 or -b / (2a)
-  s = s.replace(/\(([^()]+)\s*\/\s*([^()]+)\)/g, "\\left(\\frac{$1}{$2}\\right)");
+  // Function arguments already have \left(...\right). Leave their delimiters
+  // alone; the operand rule below converts x/3 inside them.
+  s = s.replace(/(?<!\\left)\(([^()]+)\s*\/\s*([^()]+)\)/g, "\\left(\\frac{$1}{$2}\\right)");
   s = s.replace(/([a-zA-Z0-9\-+*]+)\s*\/\s*\(([^()]+)\)/g, "\\frac{$1}{$2}");
   s = s.replace(/\(([^()]+)\)\s*\/\s*([a-zA-Z0-9]+)/g, "\\frac{$1}{$2}");
   s = s.replace(/([a-zA-Z0-9]+(?:\^[a-zA-Z0-9()\-+*]+)?)\s*\/\s*([a-zA-Z0-9]+)/g, "\\frac{$1}{$2}");

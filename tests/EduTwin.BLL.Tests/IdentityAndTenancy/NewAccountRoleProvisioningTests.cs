@@ -18,6 +18,7 @@ namespace EduTwin.BLL.Tests.IdentityAndTenancy;
 
 public sealed class NewAccountRoleProvisioningTests
 {
+    private static readonly Guid SubjectId = Guid.NewGuid();
     private sealed class Tenant : ITenantContext, ITenantIdAccessor
     {
         public Guid? CenterId { get; set; } = Guid.NewGuid();
@@ -34,12 +35,13 @@ public sealed class NewAccountRoleProvisioningTests
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options, tenant);
         db.Centers.Add(new Center { CenterId = tenant.CenterId!.Value, CenterCode = "TEST", CenterName = "Test", Timezone = "UTC", Status = CenterStatus.Active, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         db.Users.Add(new User { UserId = tenant.UserId!.Value, CenterId = tenant.CenterId.Value, Username = "manager", PasswordHash = "test", DisplayName = "Manager", RoleName = UserRole.CenterManager, Status = UserStatus.Active, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+        db.Subjects.Add(new Subject { SubjectId = SubjectId, CenterId = tenant.CenterId.Value, SubjectCode = "MATH", SubjectName = "Math", IsActive = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
         await db.SaveChangesAsync();
         await new AuthorizationBootstrapper(db, TimeProvider.System).EnsureCenterAsync(tenant.CenterId.Value);
         return (db, tenant);
     }
     private static CreateTeacherUseCase TeacherSut(EduTwinDbContext db, Tenant tenant) => new(db, tenant, TimeProvider.System, new PasswordHasher<User>());
-    private static CreateTeacherRequest TeacherRequest() => new() { Username = "teacher.new", DisplayName = "New Teacher", TemporaryPassword = "SyntheticPassword123!" };
+    private static CreateTeacherRequest TeacherRequest() => new() { SubjectId = SubjectId, Username = "teacher.new", DisplayName = "New Teacher", TemporaryPassword = "SyntheticPassword123!" };
 
     [Fact]
     public async Task NewTeacher_ImmediatelyHasDefaultPermissions_NotManagerOrPlatformPrivileges()

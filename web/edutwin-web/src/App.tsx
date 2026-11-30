@@ -136,7 +136,7 @@ function App() {
                 <Route path="/quan-ly/thong-bao" element={<NotificationsPage />} />
               </Route>
               {/* Center Manager Profile & Dashboards */}
-              <Route element={<PermissionRoute anyOf={[permissions.centerRead, permissions.centerManage]} accountTypes={["CenterManager"]} />}>
+              <Route element={<PermissionRoute allOf={[permissions.centerRead]} accountTypes={["CenterManager"]} />}>
                 <Route path="/quan-ly/trung-tam" element={<CenterProfilePage />} />
               </Route>
               <Route element={<PermissionRoute allOf={[permissions.dashboardsCenterRead]} />}>

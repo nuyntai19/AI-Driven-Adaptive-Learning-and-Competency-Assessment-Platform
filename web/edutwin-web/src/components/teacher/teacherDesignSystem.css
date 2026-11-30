@@ -592,3 +592,19 @@
   background: rgba(14, 116, 144, 0.25);
   border-radius: 9999px;
 }
+/* A fixed preview is repeated on every printed page by Chromium. Print only
+   its document in normal flow, without the application, backdrop or controls. */
+@media print {
+  body:has([data-print-report]) { overflow: visible !important; }
+  body:has([data-print-report]) > :not(:has([data-print-report])),
+  [role="dialog"]:has([data-print-report]) > :not(:has([data-print-report])) {
+    display: none !important;
+  }
+  body > :has([data-print-report]),
+  [role="dialog"]:has([data-print-report]),
+  [role="dialog"] > :has(> [data-print-report]) {
+    display: contents !important;
+  }
+  [data-print-report] { padding: 0; border: 0; }
+  [data-print-report] tr { break-inside: avoid; }
+}

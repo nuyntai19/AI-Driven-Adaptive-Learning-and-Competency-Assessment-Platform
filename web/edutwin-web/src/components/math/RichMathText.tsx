@@ -84,7 +84,7 @@ export const RichMathText: React.FC<RichMathTextProps> = ({
               if (token.type === "math" && token.latex) {
                 try {
                   const html = katex.renderToString(token.latex, {
-                    throwOnError: false,
+                    throwOnError: true,
                     displayMode: false,
                     trust: false,
                     maxExpand: 100,

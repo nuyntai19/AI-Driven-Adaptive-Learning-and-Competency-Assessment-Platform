@@ -17,11 +17,16 @@ import type {
 
 export const authorizationApi = {
   listPermissions: async (): Promise<PermissionListResponse> => {
-    const response = await httpClient.get<PermissionListResponse>(
+    const fetchPage = (page: number) => httpClient.get<PermissionListResponse>(
       "/authorization/permissions",
-      { params: { page: 1, pageSize: 100, status: "Active" } },
+      { params: { page, pageSize: 100, status: "Active" } },
     );
-    return response.data;
+    const { data: first } = await fetchPage(1);
+    const data = [...first.data];
+    for (let page = 2; page <= first.meta.totalPages; page++) {
+      data.push(...(await fetchPage(page)).data.data);
+    }
+    return { ...first, data };
   },
 
   listRoles: async (

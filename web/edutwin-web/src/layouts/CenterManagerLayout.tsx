@@ -11,49 +11,7 @@ import { useAuthStore } from "../stores/authStore";
 import { useModalAccessibility } from "../utils/useModalAccessibility";
 import { resolveCenterManagerLayoutAccess } from "../routes/academicRoutingHelpers";
 
-interface NavigationItem {
-  label: string;
-  to: string;
-  permissions: readonly string[];
-  permissionMode?: "all" | "any";
-  match: (pathname: string) => boolean;
-}
-
-interface NavigationGroup {
-  label: string;
-  items: NavigationItem[];
-}
-
-const startsWith = (prefix: string) => (pathname: string) => pathname.startsWith(prefix);
-
-const navigationGroups: NavigationGroup[] = [
-  { label: "Thông tin", items: [
-    { label: "Thông báo", to: "/quan-ly/thong-bao", permissions: [permissions.notificationsReadOwn], match: startsWith("/quan-ly/thong-bao") },
-    { label: "Nhật ký hoạt động", to: "/quan-ly/nhat-ky-hoat-dong", permissions: [permissions.activityReadAdministrative], match: startsWith("/quan-ly/nhat-ky-hoat-dong") },
-  ] },
-  {
-    label: "Tổng quan",
-    items: [
-      { label: "Tổng quan trung tâm", to: "/quan-ly/tong-quan-trung-tam", permissions: [permissions.dashboardsCenterRead], match: startsWith("/quan-ly/tong-quan-trung-tam") },
-      { label: "Hồ sơ trung tâm", to: "/quan-ly/trung-tam", permissions: [permissions.centerRead, permissions.centerManage], permissionMode: "any", match: startsWith("/quan-ly/trung-tam") },
-    ],
-  },
-  {
-    label: "Tổ chức",
-    items: [
-      { label: "Giáo viên", to: "/quan-ly/giao-vien", permissions: [permissions.teachersRead], match: startsWith("/quan-ly/giao-vien") },
-      { label: "Học sinh", to: "/quan-ly/hoc-sinh", permissions: [permissions.studentsRead], match: startsWith("/quan-ly/hoc-sinh") },
-      { label: "Lớp học", to: "/quan-ly/lop-hoc", permissions: [permissions.classesRead], match: startsWith("/quan-ly/lop-hoc") },
-      { label: "Môn học", to: "/quan-ly/mon-hoc", permissions: [permissions.subjectsRead], match: startsWith("/quan-ly/mon-hoc") },
-    ],
-  },
-  {
-    label: "Quản trị & bảo mật",
-    items: [
-      { label: "Vai trò & phân quyền", to: "/quan-ly/phan-quyen", permissions: [permissions.rolesRead, permissions.permissionsRead, permissions.userRolesRead, permissions.auditRead], permissionMode: "any", match: startsWith("/quan-ly/phan-quyen") },
-    ],
-  },
-];
+import { navigationGroups, centerCanOpen, type NavigationGroup } from "../routes/centerNavigation";
 
 function initials(displayName?: string, username?: string) {
   const parts = displayName?.trim().split(/\s+/).filter(Boolean) ?? [];
@@ -86,6 +44,7 @@ function Navigation({ groups, pathname, onNavigate }: { groups: NavigationGroup[
                   >
                     <span aria-hidden="true" className={`h-2 w-2 rounded-full ${active ? "bg-[var(--cm-cyan)]" : "bg-[var(--cm-text-muted)]"}`} />
                     {item.label}
+                    {item.locked && <span role="img" aria-label="Chưa được cấp quyền" className="ml-auto">🔒</span>}
                   </Link>
                 </li>
               );
@@ -125,7 +84,6 @@ function ShellSidebar({
 export function CenterManagerLayout() {
   const user = useAuthStore((state) => state.user);
   const hasAnyPermission = useAuthStore((state) => state.hasAnyPermission);
-  const hasAllPermissions = useAuthStore((state) => state.hasAllPermissions);
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -145,9 +103,9 @@ export function CenterManagerLayout() {
   });
 
   const centerQuery = useQuery({
-    queryKey: ["center-profile"],
+    queryKey: ["center-profile", user?.centerId, user?.userId],
     queryFn: organizationApi.getCurrentCenter,
-    enabled: Boolean(user && hasAnyPermission([permissions.centerRead, permissions.centerManage])),
+    enabled: Boolean(user && hasAnyPermission([permissions.centerRead])),
     staleTime: 60_000,
   });
 
@@ -175,11 +133,9 @@ export function CenterManagerLayout() {
   const visibleGroups = useMemo(() => navigationGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.permissionMode === "any"
-        ? hasAnyPermission(item.permissions)
-        : hasAllPermissions(item.permissions)),
+      items: group.items.map(item => ({ ...item, locked: !centerCanOpen(item, user?.permissions ?? []) })),
     }))
-    .filter((group) => group.items.length > 0), [hasAllPermissions, hasAnyPermission]);
+    , [user?.permissions]);
 
   const activeItem = visibleGroups.flatMap((group) => group.items).find((item) => item.match(location.pathname));
   const centerName = centerQuery.data?.centerName ?? user?.centerName ?? "Trung tâm của bạn";
@@ -261,7 +217,7 @@ export function CenterManagerLayout() {
 
             <div className="flex items-center gap-2 sm:gap-3">
               <ThemeToggle />
-              <NotificationBell />
+              {user?.permissions.includes(permissions.notificationsReadOwn) ? <NotificationBell /> : <Link to="/quan-ly/thong-bao" aria-label="Thông báo: chưa được cấp quyền">🔔🔒</Link>}
               <div className="relative">
                 <button
                   ref={profileButtonRef}

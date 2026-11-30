@@ -1277,7 +1277,7 @@ export function TeacherStudentManagementView({ reports = false }: { reports?: bo
             </div>
           }
         >
-          <div className="p-6 bg-white text-slate-900 font-sans space-y-6 rounded-xl border border-slate-200">
+          <div data-print-report className="p-6 bg-white text-slate-900 font-sans space-y-6 rounded-xl border border-slate-200">
             {/* Report Header */}
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
               <div>
@@ -1454,7 +1454,7 @@ export function TeacherStudentManagementView({ reports = false }: { reports?: bo
             </div>
           }
         >
-          <div className="p-6 bg-white text-slate-900 font-sans space-y-6 rounded-xl border border-slate-200">
+          <div data-print-report className="p-6 bg-white text-slate-900 font-sans space-y-6 rounded-xl border border-slate-200">
             {/* Header */}
             <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4">
               <div>

@@ -11,6 +11,32 @@ namespace EduTwin.BLL.Recommendations.Planning;
 public static class LearningPathRemediation
 {
     public const uint MaxRounds = 6;
+    public const string MainBlocked = "Hãy hoàn thành nhánh ôn phần yếu của kỹ năng này trước khi luyện bộ tổng hợp tiếp theo.";
+
+    // A completed repair run is not necessarily successful (scarce bank, more
+    // rounds, or support required). Only the evaluator's RETURN releases it.
+    public static HashSet<string> PendingSkills(IEnumerable<(PathDecision Decision, string Mission)> events,
+        IReadOnlyDictionary<string, ProposedMissionDto> definitions)
+    {
+        var pending = new Dictionary<string, string>();
+        foreach (var (decision, id) in events.OrderBy(e => e.Decision.DecisionId))
+        {
+            if (!definitions.TryGetValue(id, out var m) || decision.ReasonCodes.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+            var root = m.RemediationRootMissionId ?? id;
+            foreach (var reason in decision.ReasonCodes.RootElement.EnumerateArray())
+                switch (reason.GetString())
+                {
+                    case "RELATED_PRACTICE_DONE": case "FOCUS_REPAIR_RETURN": pending.Remove(root); break;
+                    case "FOCUS_REPAIR_BRANCH": case "FOCUS_REPAIR_SUPPORT": case "FOCUS_REPAIR_NEEDS_QUESTIONS":
+                        pending[root] = m.SkillId; break;
+                }
+        }
+        return pending.Values.ToHashSet();
+    }
+    public static bool MainPractice(ProposedMissionDto m) => m.Purpose == "Practice" && m.RemediationRound == 0;
+    public static bool BlockWhilePending(ProposedMissionDto m) =>
+        MainPractice(m) && !(m.IsRepair && m.AssessedSkillIds.Count > 0) ||
+        m.Purpose == "IndependentCheck" && !m.IsProbe && !m.IsMilestoneExam && !m.IsExternalPrerequisiteAssessment;
     public static string? CheckBlockReason(PathProposalDto plan, ProposedMissionDto check)
     {
         // Placement/diagnostic and scheduled exams retain their separate policies.
@@ -81,6 +107,9 @@ public static class LearningPathRemediation
         // authored learning objective. Never scan options, mistakes, or reference answers.
         var objective = question.ExpectedReasoning ?? "";
         var result = new List<string>();
+        // Legacy banks: only an explicit integral application in the authored
+        // learning objective. "Diện tích" alone could be elementary geometry.
+        if (MathIntegralGeometry.IsMatch(objective)) result.Add(IntegralGeometry);
         foreach (var (english, vietnamese) in Tenses)
         {
             if (!Regex.IsMatch(objective, $@"\b{Regex.Escape(english)}\b", RegexOptions.IgnoreCase)) continue;
@@ -93,9 +122,16 @@ public static class LearningPathRemediation
     private static string Normalize(string label)
     {
         var value = Regex.Replace(label.Trim(), @"\s+", " ");
+        if (MathIntegralGeometry.Match(value) is { Success: true } match && match.Length == value.Length)
+            return IntegralGeometry;
         return Tenses.FirstOrDefault(tense => string.Equals(tense.English, value, StringComparison.OrdinalIgnoreCase)
             || string.Equals(tense.Vietnamese, value, StringComparison.OrdinalIgnoreCase)).Vietnamese ?? value;
     }
+
+    private const string IntegralGeometry = "Ứng dụng hình học của tích phân";
+    private static readonly Regex MathIntegralGeometry = new(
+        @"\b(?:ứng dụng (?:hình học của tích phân|tích phân (?:trong|vào) hình học)|tích phân hình học|(?:dùng|sử dụng|ứng dụng) tích phân (?:để )?tính (?:diện tích|thể tích)|tính (?:diện tích|thể tích)[^.;\n]{0,60}? bằng tích phân)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public sealed record Observation(ulong QuestionId, List<string> Focuses, bool Correct, bool Hinted);
     public static List<string> WeakFocuses(IEnumerable<Observation> observations) => observations

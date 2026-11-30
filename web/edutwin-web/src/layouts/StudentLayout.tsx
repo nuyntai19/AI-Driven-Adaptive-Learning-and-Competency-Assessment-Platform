@@ -19,6 +19,8 @@ import {
 import { readLastStudentSubject, rememberStudentSubject, resolveStudentSubjectId } from "../utils/studentSubjectScope";
 import { useStudentSubjects } from "../utils/useStudentSubjects";
 import { useStudentTheme } from "../hooks/useStudentTheme";
+import { studentCanOpen, studentHome } from "../routes/studentNavigation";
+import { permissions } from "../auth/permissions";
 const StudentFocusStudio = React.lazy(() => import("../components/student/StudentFocusStudio").then(module => ({ default: module.StudentFocusStudio })));
 
 function getInitials(displayName?: string, username?: string): string {
@@ -49,10 +51,15 @@ export const StudentLayout: React.FC = () => {
   const isAccountPage = ["/hoc-tap/thong-bao", "/hoc-tap/nhat-ky-hoat-dong"].includes(location.pathname);
 
   const user = useAuthStore((state) => state.user);
+  const grants = user?.permissions ?? [];
+  const canOpen = (path: string) => user?.accountType === "Student" && studentCanOpen(path, grants);
+  const lockedPage = user?.accountType === "Student" && !canOpen(location.pathname);
+  const lock = (path: string) => !canOpen(path) && <span role="img" aria-label="Chưa được cấp quyền">🔒</span>;
+  const showContext = !lockedPage && !isAccountPage && grants.includes(permissions.dashboardsStudentRead);
   const workspaceQuery = useQuery({
     queryKey: ["student-workspace-summary", user?.centerId, user?.userId, activeSubjectId || "all", searchParams.get("classId"), searchParams.get("history") === "true"],
     queryFn: () => getStudentWorkspaceSummary(activeSubjectId || undefined, searchParams.get("classId") || undefined, searchParams.get("history") === "true"),
-    enabled: !!user,
+    enabled: !lockedPage && grants.includes(permissions.assignmentsRead),
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchOnWindowFocus: "always",
@@ -62,7 +69,7 @@ export const StudentLayout: React.FC = () => {
   const academicContextQuery = useQuery({
     queryKey: ["student-academic-context", user?.centerId, user?.userId, activeSubjectId, activeClassId, isHistory],
     queryFn: () => getReconciledStudentAcademicContext(activeSubjectId, activeClassId, isHistory),
-    enabled: !!user,
+    enabled: showContext,
     staleTime: 30_000,
   });
 
@@ -80,11 +87,11 @@ export const StudentLayout: React.FC = () => {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // The header is the only subject picker; every student page reads its choice from the URL.
-  const { subjects, isLoading: isSubjectsLoading } = useStudentSubjects(isHistory);
+  const { subjects, isLoading: isSubjectsLoading } = useStudentSubjects(isHistory, showContext);
 
   // A detail page belongs to its own record, so opening one never changes the subject.
   const isDetailPage = /^\/hoc-tap\/bai-tap\/[^/]+/.test(location.pathname) || searchParams.has("pathId");
-  const followsSubject = !isAccountPage && !isDetailPage;
+  const followsSubject = showContext && !isDetailPage;
   const targetSubjectId = followsSubject && !isSubjectsLoading
     ? resolveStudentSubjectId(subjects, activeSubjectId, readLastStudentSubject(user?.userId))
     : null;
@@ -157,7 +164,7 @@ export const StudentLayout: React.FC = () => {
           <div className="flex items-center justify-between h-16 gap-3 sm:gap-4 min-w-0">
             <div className="flex items-center gap-3 xl:gap-5 shrink-0">
               <Link
-                to={getTabUrl("/hoc-tap/tong-quan")}
+                to={getTabUrl(studentHome(grants))}
                 className="flex items-center gap-2.5 group rounded-xl shrink-0"
                 aria-label="EduTwin, về trang Tổng quan"
               >
@@ -181,7 +188,7 @@ export const StudentLayout: React.FC = () => {
                         : "text-[var(--student-ink-secondary)] hover:bg-[var(--student-surface-subtle)] hover:text-[var(--student-ink)]"
                     }`}
                   >
-                    {item.icon}
+                    {lock(item.to) || item.icon}
                     <span className={item.active ? "" : "hidden xl:inline"}>{item.short}</span>
                     {item.badge !== undefined && (
                       <span className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold leading-5 text-center ${item.active ? "bg-white text-[var(--student-brand)]" : "bg-[var(--student-brand)] text-white"}`}>
@@ -195,7 +202,7 @@ export const StudentLayout: React.FC = () => {
 
             {/* The account name gives way first: it truncates so the tabs never slide under these controls. */}
             <div className="flex items-center justify-end gap-2 min-w-0">
-              {!isAccountPage && (
+              {!isAccountPage && !lockedPage && grants.includes(permissions.assignmentsRead) && (
                 <div
                   className="hidden sm:flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--atlas-sun-soft)] text-[var(--student-ink)] text-[13px] font-bold whitespace-nowrap"
                   title={workspaceLabels.streakTitle}
@@ -208,7 +215,7 @@ export const StudentLayout: React.FC = () => {
 
               <ThemeToggle className="!rounded-full !border-[var(--student-border)] !bg-[var(--student-surface)]" />
 
-              <NotificationBell />
+              {canOpen("/hoc-tap/thong-bao") ? <NotificationBell /> : <Link to="/hoc-tap/thong-bao" aria-label="Thông báo: chưa được cấp quyền" title="Thông báo: chưa được cấp quyền">🔔🔒</Link>}
 
               {/* Student User Profile Dropdown */}
               <div className="relative min-w-0">
@@ -270,14 +277,14 @@ export const StudentLayout: React.FC = () => {
                       <svg className="w-4 h-4 text-[var(--student-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                       </svg>
-                      <span>Hồ sơ năng lực của tôi</span>
+                      <span>Hồ sơ năng lực của tôi {lock("/hoc-tap/ho-so-nang-luc")}</span>
                     </Link>
 
                     <div className="border-t border-[var(--student-border)] mt-1 pt-1">
-                      {user?.permissions.includes("activity.history.read_own") && <Link to="/hoc-tap/nhat-ky-hoat-dong" onClick={() => setIsProfileDropdownOpen(false)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-[var(--student-ink-secondary)] hover:bg-[var(--student-surface-subtle)]">
+                      <Link to="/hoc-tap/nhat-ky-hoat-dong" onClick={() => setIsProfileDropdownOpen(false)} className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold text-[var(--student-ink-secondary)] hover:bg-[var(--student-surface-subtle)]">
                         <svg className="w-4 h-4 shrink-0 text-[var(--student-muted)]" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                        <span>Nhật ký hoạt động</span>
-                      </Link>}
+                        <span>Nhật ký hoạt động {lock("/hoc-tap/nhat-ky-hoat-dong")}</span>
+                      </Link>
                       <button
                         type="button"
                         onClick={handleLogout}
@@ -310,7 +317,7 @@ export const StudentLayout: React.FC = () => {
       </header>
 
       {/* Context row: the one subject picker for every student page, plus class scope. Scrolls away so the sticky bar stays slim. */}
-        {!isAccountPage && <div className="pt-2">
+        {showContext && <div className="pt-2">
           <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center gap-x-4 gap-y-2 min-w-0 py-1">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[13px] font-semibold text-[var(--student-muted)] shrink-0">
@@ -400,15 +407,15 @@ export const StudentLayout: React.FC = () => {
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold ${item.active ? "st-nav-active" : "text-[var(--student-ink-secondary)] hover:bg-[var(--student-surface-subtle)]"}`}
                   >
-                    {item.icon}
+                    {lock(item.to) || item.icon}
                     <span className="flex-1">{item.label}</span>
                     {item.badge !== undefined && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${item.active ? "bg-white text-[var(--student-brand)]" : "bg-[var(--student-brand)] text-white"}`}>{item.badge}</span>}
                   </Link>
                 ))}
-                {user?.permissions.includes("activity.history.read_own") && <Link to="/hoc-tap/nhat-ky-hoat-dong" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[var(--student-ink-secondary)] hover:bg-[var(--student-surface-subtle)]">
+                <Link to="/hoc-tap/nhat-ky-hoat-dong" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[var(--student-ink-secondary)] hover:bg-[var(--student-surface-subtle)]">
                   <NavIcon d="M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                  <span className="flex-1">Nhật ký hoạt động</span>
-                </Link>}
+                  <span className="flex-1">Nhật ký hoạt động {lock("/hoc-tap/nhat-ky-hoat-dong")}</span>
+                </Link>
               </nav>
             </div>
 
@@ -422,13 +429,20 @@ export const StudentLayout: React.FC = () => {
 
       {/* Main Content Area */}
       <main id="student-main" tabIndex={-1} className="flex-1 w-full min-w-0 pb-12">
-        {isSubjectResolving ? (
+        {lockedPage ? (
+          <section role="status" className="mx-auto my-8 max-w-3xl rounded-2xl border border-[var(--student-border)] bg-[var(--student-surface)] p-6">
+            <h1 className="text-xl font-bold">Chức năng này chưa được cấp quyền</h1>
+            <p className="mt-2">{studentCanOpen(studentHome(grants), grants)
+              ? "Bạn có thể chọn mục không có biểu tượng khóa trên thanh điều hướng."
+              : "Tài khoản của bạn chưa được cấp chức năng học tập nào. Hãy liên hệ quản lý trung tâm để được cấp quyền."}</p>
+          </section>
+        ) : isSubjectResolving ? (
           <div role="status" className="p-8 text-center text-sm text-[var(--student-muted)]">Đang tải môn học...</div>
         ) : (
           <Outlet />
         )}
       </main>
-      {!isAccountPage && <React.Suspense fallback={null}><StudentFocusStudio key={`${user?.centerId}:${user?.userId}`} /></React.Suspense>}
+      {!isAccountPage && !lockedPage && <React.Suspense fallback={null}><StudentFocusStudio key={`${user?.centerId}:${user?.userId}`} /></React.Suspense>}
       {/* Keeps the last content clear of the phone tab bar. */}
       <div className="h-20 lg:hidden" aria-hidden="true" />
 
@@ -446,7 +460,7 @@ export const StudentLayout: React.FC = () => {
           >
             {item.active && <span className="absolute -top-1.5 h-[3px] w-7 rounded-b bg-[var(--student-brand)]" aria-hidden="true" />}
             <span className="relative">
-              {item.icon}
+              {lock(item.to) || item.icon}
               {item.badge !== undefined && Number(item.badge) > 0 && <span className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full bg-[var(--student-brand)]" aria-hidden="true" />}
             </span>
             <span className="truncate max-w-full">{item.short === "Hồ sơ năng lực" ? "Năng lực" : item.short === "Tổng quan" ? "Hôm nay" : item.short}</span>
