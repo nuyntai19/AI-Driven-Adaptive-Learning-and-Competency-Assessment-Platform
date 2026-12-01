@@ -47,6 +47,8 @@ const CenterManagerSubjectListView: React.FC = () => {
   const [createName, setCreateName] = useState("");
   const [createDescription, setCreateDescription] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
+  const [createDuplicate, setCreateDuplicate] = useState<SubjectDto | null>(null);
+  const [createDuplicate, setCreateDuplicate] = useState<SubjectDto | null>(null);
 
   const [detailSubject, setDetailSubject] = useState<SubjectDto | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
@@ -122,6 +124,7 @@ const CenterManagerSubjectListView: React.FC = () => {
       setCreateName("");
       setCreateDescription("");
       setCreateError(null);
+      setCreateDuplicate(null);
       showFeedback("success", "Tạo môn học mới thành công!");
     },
     onError: (err) => {
@@ -245,8 +248,27 @@ const CenterManagerSubjectListView: React.FC = () => {
       return;
     }
 
+    // M26: the subject code is auto-generated from the name, so a duplicate name
+    // silently creates a second subject with a suffixed code (MATH-2). Warn first;
+    // creating anyway stays possible through the explicit confirm in the form.
+    const duplicate = (subjectsData?.data ?? []).find(
+      (s) => s.subjectName.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      setCreateDuplicate(duplicate);
+      return;
+    }
+
     createMutation.mutate({
       subjectName: trimmedName,
+      description: createDescription.trim() || null,
+    });
+  };
+
+  const handleCreateAnyway = () => {
+    setCreateDuplicate(null);
+    createMutation.mutate({
+      subjectName: createName.trim(),
       description: createDescription.trim() || null,
     });
   };
@@ -547,7 +569,7 @@ const CenterManagerSubjectListView: React.FC = () => {
                     type="text"
                     id="input-create-subject-name"
                     value={createName}
-                    onChange={(e) => setCreateName(e.target.value)}
+                    onChange={(e) => { setCreateName(e.target.value); setCreateDuplicate(null); }}
                     required
                     maxLength={100}
                     placeholder="Ví dụ: Toán học 12"
@@ -555,6 +577,23 @@ const CenterManagerSubjectListView: React.FC = () => {
                     className="cm-field mt-1 w-full px-3 text-sm"
                   />
                 </div>
+
+                {createDuplicate && (
+                  <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-xs text-amber-200">
+                    <p>
+                      Đã có môn học tên “{createDuplicate.subjectName}” (mã {createDuplicate.subjectCode}) trong trung tâm.
+                      Nếu vẫn tạo thêm, hệ thống sẽ sinh mã mới và trung tâm sẽ có hai môn trùng tên.
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={() => setCreateDuplicate(null)} className="cm-secondary-button text-xs">
+                        Đổi tên khác
+                      </button>
+                      <button type="button" onClick={handleCreateAnyway} disabled={createMutation.isPending} className="cm-primary-button text-xs">
+                        Vẫn tạo môn trùng tên
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label htmlFor="input-create-subject-desc" className="block text-xs font-medium text-[var(--cm-text-secondary)]">
@@ -903,6 +942,7 @@ const LegacySubjectListPage: React.FC = () => {
       setCreateName("");
       setCreateDescription("");
       setCreateError(null);
+      setCreateDuplicate(null);
       setGlobalSuccessMessage("Tạo môn học mới thành công!");
     },
     onError: (err) => {
@@ -1018,8 +1058,27 @@ const LegacySubjectListPage: React.FC = () => {
       return;
     }
 
+    // M26: the subject code is auto-generated from the name, so a duplicate name
+    // silently creates a second subject with a suffixed code (MATH-2). Warn first;
+    // creating anyway stays possible through the explicit confirm in the form.
+    const duplicate = (subjectsData?.data ?? []).find(
+      (s) => s.subjectName.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      setCreateDuplicate(duplicate);
+      return;
+    }
+
     createMutation.mutate({
       subjectName: trimmedName,
+      description: createDescription.trim() || null,
+    });
+  };
+
+  const handleCreateAnyway = () => {
+    setCreateDuplicate(null);
+    createMutation.mutate({
+      subjectName: createName.trim(),
       description: createDescription.trim() || null,
     });
   };
@@ -1347,11 +1406,27 @@ const LegacySubjectListPage: React.FC = () => {
                     required
                     maxLength={100}
                     value={createName}
-                    onChange={(e) => setCreateName(e.target.value)}
+                    onChange={(e) => { setCreateName(e.target.value); setCreateDuplicate(null); }}
                     placeholder="Ví dụ: Toán học 12"
                     className="block w-full rounded-lg border-0 py-2 px-3 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm"
                   />
                 </div>
+                {createDuplicate && (
+                  <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                    <p>
+                      Đã có môn học tên “{createDuplicate.subjectName}” (mã {createDuplicate.subjectCode}) trong trung tâm.
+                      Nếu vẫn tạo thêm, hệ thống sẽ sinh mã mới và trung tâm sẽ có hai môn trùng tên.
+                    </p>
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" onClick={() => setCreateDuplicate(null)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        Đổi tên khác
+                      </button>
+                      <button type="button" onClick={handleCreateAnyway} disabled={createMutation.isPending} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50">
+                        Vẫn tạo môn trùng tên
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label htmlFor="input-create-subject-desc" className="block text-xs font-semibold uppercase text-slate-600 mb-1">
                     Mô tả

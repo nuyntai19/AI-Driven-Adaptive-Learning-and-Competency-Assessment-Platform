@@ -1619,6 +1619,7 @@ const LegacyClassListPage: React.FC = () => {
   const [editClassName, setEditClassName] = useState("");
   const [editTeacherId, setEditTeacherId] = useState("");
   const [editStatus, setEditStatus] = useState<ClassStatus>("Active");
+  const [lifecycleReason, setLifecycleReason] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
 
   const [viewingClassId, setViewingClassId] = useState<string | null>(null);
@@ -1843,6 +1844,7 @@ const LegacyClassListPage: React.FC = () => {
     setEditClassName(cls.className);
     setEditTeacherId(cls.teacher.teacherId);
     setEditStatus(cls.status);
+    setLifecycleReason("");
     setEditError(null);
   };
 
@@ -1925,12 +1927,20 @@ const LegacyClassListPage: React.FC = () => {
       return;
     }
 
+    // Mirrors the manager view: a lifecycle change needs a reason for the audit log,
+    // and the backend rejects the change without one.
+    if (editStatus !== editingClass.status && !lifecycleReason.trim()) {
+      setEditError("Lưu trữ hoặc mở lại lớp cần lý do để ghi nhật ký.");
+      return;
+    }
+
     updateClassMutation.mutate({
       classId: editingClass.classId,
       request: {
         className: normClassName,
         teacherId: normTeacherId,
         status: editStatus,
+        lifecycleReason: editStatus !== editingClass.status ? lifecycleReason.trim() : undefined,
         rowVersion: editingClass.rowVersion,
       },
     });
@@ -2482,6 +2492,20 @@ const LegacyClassListPage: React.FC = () => {
                     <option value="Archived">Đã lưu trữ (Archived)</option>
                   </select>
                 </div>
+                {editingClass.status !== editStatus && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">
+                      Lý do {editStatus === "Archived" ? "lưu trữ" : "mở lại"} lớp (bắt buộc)
+                    </label>
+                    <textarea
+                      className="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      value={lifecycleReason}
+                      maxLength={500}
+                      onChange={(e) => setLifecycleReason(e.target.value)}
+                    />
+                    <span className="text-xs text-gray-500">Lưu trữ ngừng học mới, không xóa bài làm/điểm. Mở lại không khôi phục giáo trình đã ngừng áp dụng.</span>
+                  </div>
+                )}
                 <div className="mt-5 sm:mt-6 flex justify-end gap-3">
                   <button
                     type="button"

@@ -585,6 +585,21 @@ export function hydrateAnswerEditorValue(
 }
 
 /**
+ * Teachers naturally write set difference without spaces ("R\{2}"), where "\{" reads
+ * as an escaped brace and the closing "}" is left unmatched — KaTeX rejects it with a
+ * cryptic parser error, and the bounded backend parser expects the spaced canonical
+ * form ("D = R \ {2}") anyway. When escaped opening braces outnumber escaped closing
+ * ones, the writer meant set difference, so rewrite "\{" to the canonical " \ {".
+ * Balanced "\{...\}" set literals are left untouched.
+ */
+export function normalizeSetDifferenceShorthand(latex: string): string {
+  const opens = (latex.match(/\\\{/g) ?? []).length;
+  const closes = (latex.match(/\\\}/g) ?? []).length;
+  if (opens <= closes) return latex;
+  return latex.replace(/\\\{/g, " \\ {");
+}
+
+/**
  * Serializes an AnswerEditorValue into the authoritative raw string for API submission.
  */
 export function serializeAnswerEditorValue(
@@ -592,10 +607,13 @@ export function serializeAnswerEditorValue(
   evaluationMode: QuestionAnswerEvaluationMode | string
 ): string {
   if (!val) return "";
-  if (typeof val === "string") return val.trim();
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return evaluationMode === "MathEquivalent" ? normalizeSetDifferenceShorthand(trimmed) : trimmed;
+  }
   const raw = (val.rawText ?? "").trim();
 
-  if (evaluationMode === "MathEquivalent") return (val.displayLatex || raw).trim();
+  if (evaluationMode === "MathEquivalent") return normalizeSetDifferenceShorthand((val.displayLatex || raw).trim());
 
   if (evaluationMode === "Coordinate2D") {
     // rawText is already serialized as (xPlain; yPlain)
