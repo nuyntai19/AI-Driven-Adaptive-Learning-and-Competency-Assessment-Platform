@@ -19,7 +19,7 @@ const subjects = [
   { subjectId: "inactive", subjectName: "Môn ngừng hoạt động", subjectCode: "OLD", isActive: false, description: null, rowVersion: "1" },
 ];
 const teacher = (id: string, subjectId: string, name: string) => ({ teacherId: id, subjectId, displayName: name, username: id,
-  department: subjects.find(s => s.subjectId === subjectId)!.subjectName, status: "Active" as const, classCount: 0, rowVersion: "1" });
+  department: subjects.find(s => s.subjectId === subjectId)!.subjectName, status: "Active" as const, classCount: 0, rowVersion: "1", userRowVersion: "1" });
 const math = teacher("teacher.math", "math", "Giáo viên Toán");
 const math2 = teacher("teacher.math2", "math", "Giáo viên Toán 2");
 const eng = teacher("teacher.english", "eng", "Giáo viên Tiếng Anh");

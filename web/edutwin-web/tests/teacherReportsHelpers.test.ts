@@ -42,6 +42,7 @@ const mockStudents: StudentDto[] = [
     status: "Active",
     activeClassCount: 1,
     rowVersion: "1",
+    userRowVersion: "1",
   },
   {
     studentId: "hs-02",
@@ -51,6 +52,7 @@ const mockStudents: StudentDto[] = [
     status: "Active",
     activeClassCount: 1,
     rowVersion: "1",
+    userRowVersion: "1",
   },
 ];
 

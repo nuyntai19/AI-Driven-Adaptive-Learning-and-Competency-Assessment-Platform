@@ -9,6 +9,7 @@ const table = readSource("../src/components/centerManager/CenterManagerDataTable
 const overlays = readSource("../src/components/centerManager/CenterManagerOverlays.tsx");
 const scope = readSource("../src/components/centerManager/CenterManagerThemeScope.tsx");
 const layout = readSource("../src/layouts/CenterManagerLayout.tsx");
+const centerNavigation = readSource("../src/routes/centerNavigation.ts");
 const app = readSource("../src/App.tsx");
 
 test("CenterManager design tokens are actor-scoped and respect reduced motion", () => {
@@ -45,9 +46,10 @@ test("CenterManager shell is capability-first, tenant-bound and isolated from ot
   assert.match(layout, /if \(!access.allowed\)/);
   assert.match(layout, /return <Navigate to=\{access.redirect/);
   assert.doesNotMatch(layout, /<CenterManagerLayout \/> : <Outlet \/>/);
-  assert.match(layout, /item\.permissionMode === "any"/);
-  assert.match(layout, /hasAnyPermission\(item\.permissions\)/);
-  assert.match(layout, /hasAllPermissions\(item\.permissions\)/);
+  assert.match(layout, /centerCanOpen\(/);
+  assert.match(centerNavigation, /item\.permissionMode === "any"/);
+  assert.match(centerNavigation, /item\.permissions\.some\(/);
+  assert.match(centerNavigation, /item\.permissions\.every\(/);
   assert.match(layout, /organizationApi\.getCurrentCenter/);
   assert.doesNotMatch(layout, /tenant switch|switchTenant|center selector/i);
   assert.match(layout, /aria-current=\{active \? "page" : undefined\}/);

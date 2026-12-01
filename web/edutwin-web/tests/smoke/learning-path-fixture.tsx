@@ -30,7 +30,7 @@ useAuthStore.getState().setSession('fixture-only-not-a-real-token', {
 const record: any = { requests: [], accepted: false, closed: false, unknown: [] };
 (window as any).__verification = record;
 const skills = ['base', 'target'].map((id, i) => ({ skillId: id, skillName: i ? 'Kỹ năng phụ thuộc' : 'Kỹ năng nền', topicId: 'topic', topicName: 'Chủ đề kiểm thử',
-  description: 'Nội dung kiểm thử giao diện', state: i ? 'Unknown' : 'Developing', availability: 'Available', prerequisiteSkillIds: scenario === 'goal-graph' && i ? ['base'] : [], evidenceCount: 0,
+  description: 'Nội dung kiểm thử giao diện', state: i ? 'Unknown' : 'Developing', availability: 'Available', prerequisiteSkillIds: scenario === 'goal-graph' && i ? ['base'] : [], evidenceCount: 0, hasAttempts: false,
   requiresProbe: true, rationale: 'Bằng chứng fixture', masteryScore: null }));
 const schedule = { studyDays: [0,1,2,3,4,5,6], excludedDates: [], timeZoneId: 'Asia/Ho_Chi_Minh', reviewReservePercent: 20,
   shortCheckDays: 45, mockExamDays: 14, questionReuseDelayDays: 2 };

@@ -186,6 +186,7 @@ test("Teacher contract models serialize and validate expected OCC rowVersion and
     status: "Active",
     classCount: 2,
     rowVersion: "1001",
+    userRowVersion: "1001",
   };
 
   assert.equal(teacher.teacherId, "00000000-0000-0000-0000-000000000010");
@@ -217,6 +218,7 @@ test("Teacher detail contract validates canonical classCount and profile fields 
     status: "Active",
     classCount: 3,
     rowVersion: "1005",
+    userRowVersion: "1005",
   };
 
   assert.equal(teacherDetail.teacherId, "00000000-0000-0000-0000-000000000010");

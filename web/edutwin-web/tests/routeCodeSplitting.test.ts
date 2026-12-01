@@ -6,6 +6,7 @@ const appSource = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8
 const boundarySource = readFileSync(new URL("../src/routes/RouteChunkBoundary.tsx", import.meta.url), "utf8");
 const homeSource = readFileSync(new URL("../src/pages/AuthenticatedHomePage.tsx", import.meta.url), "utf8");
 const centerManagerLayoutSource = readFileSync(new URL("../src/layouts/CenterManagerLayout.tsx", import.meta.url), "utf8");
+const centerNavigationSource = readFileSync(new URL("../src/routes/centerNavigation.ts", import.meta.url), "utf8");
 
 test("heavy management routes use lazy imports and an accessible suspense fallback", () => {
   for (const page of [
@@ -38,8 +39,9 @@ test("home navigation combines capabilities with account-type boundaries", () =>
   assert.match(homeSource, /user\.accountType === "CenterManager" && hasAnyPermission/);
   assert.match(homeSource, /permissions\.centerRead/);
   assert.match(homeSource, /permissions\.platformAuditRead/);
-  assert.match(centerManagerLayoutSource, /permissions\.teachersRead/);
-  assert.match(centerManagerLayoutSource, /permissions\.classesRead/);
-  assert.match(centerManagerLayoutSource, /permissions\.studentsRead/);
-  assert.match(centerManagerLayoutSource, /hasAllPermissions\(item\.permissions\)/);
+  assert.match(centerManagerLayoutSource, /centerCanOpen/);
+  assert.match(centerNavigationSource, /permissions\.teachersRead/);
+  assert.match(centerNavigationSource, /permissions\.classesRead/);
+  assert.match(centerNavigationSource, /permissions\.studentsRead/);
+  assert.match(centerNavigationSource, /item\.permissions\.every\(/);
 });

@@ -16,13 +16,13 @@ test("report score clearly separates provisional and final and preserves zero",(
   assert.equal(reportScoreText({...record,resultStatus:"Provisional"}),"0.0 / 10 (tạm thời)");
   assert.equal(reportScoreText({...record,resultStatus:"Final"}),"0.0 / 10 (đã chốt)");
   assert.equal(reportScoreText({...record,score:null}),"Chưa có điểm");
-  const student={studentId:"s",username:"student",fullName:"Student",gradeLevel:10,status:"Active" as const,activeClassCount:1,rowVersion:"1"};
+  const student={studentId:"s",username:"student",fullName:"Student",gradeLevel:10,status:"Active" as const,activeClassCount:1,rowVersion:"1",userRowVersion:"1"};
   const wb=buildStudentReportWorkbook(student,undefined,[],new Map(),{...blank,records:[{...record,score:9,resultStatus:"Provisional"}]});
   const rows=XLSX.utils.sheet_to_json(wb.Sheets["Chi_Tiet_Bai_Tap"],{header:1}) as unknown[][];
   assert.ok(rows.some(row=>row.includes(9)&&row.includes("Chưa chốt điểm")));
 });
 test("CSV class export retains all rows beyond the old page cap",()=>{
-  const students=Array.from({length:125},(_,i)=>({studentId:`s${i}`,username:`u${i}`,fullName:`Student ${i}`,gradeLevel:10,status:"Active" as const,activeClassCount:1,rowVersion:"1"}));
+  const students=Array.from({length:125},(_,i)=>({studentId:`s${i}`,username:`u${i}`,fullName:`Student ${i}`,gradeLevel:10,status:"Active" as const,activeClassCount:1,rowVersion:"1",userRowVersion:"1"}));
   const cls={classId:"c",className:"Class",academicYear:"2026",status:"Active" as const,subject:{subjectId:"m",subjectName:"Math"},teacher:{teacherId:"t",displayName:"Teacher"},studentCount:125,rowVersion:"1"};
   const csv=buildClassReportCsv(cls,students,new Map(students.map(s=>[s.studentId,blank])),new Map());
   assert.ok(csv.some(row=>row.includes("Student 124")&&row.includes("Chưa đủ dữ liệu đánh giá")));

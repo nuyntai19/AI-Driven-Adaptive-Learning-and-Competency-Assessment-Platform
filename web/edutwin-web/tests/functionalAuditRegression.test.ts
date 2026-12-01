@@ -31,7 +31,7 @@ test("CSV keeps provisional/final result status visible", () => {
     completionRate: 100, averageScore: null, minScore: null, maxScore: null,
     records: [{ assignmentId: "a", title: "Audit assignment", status: "Completed", resultStatus: "Provisional", score: 9, dueAt: null,
       completedQuestionCount: 1, totalQuestionCount: 1 }] };
-  const student = { studentId: "s", fullName: "Synthetic", username: "audit", gradeLevel: 10, status: "Active" as const, activeClassCount: 1, rowVersion: "1" };
+  const student = { studentId: "s", fullName: "Synthetic", username: "audit", gradeLevel: 10, status: "Active" as const, activeClassCount: 1, rowVersion: "1", userRowVersion: "1" };
   const row = buildStudentReportCsv(student, undefined, [], new Map(), summary).find(r => r.includes("Audit assignment"));
   assert.ok(row?.some(cell => String(cell).includes("tạm thời")));
   summary.records[0].resultStatus = "Final";

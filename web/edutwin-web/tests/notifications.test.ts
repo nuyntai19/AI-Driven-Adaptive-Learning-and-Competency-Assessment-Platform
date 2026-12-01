@@ -63,8 +63,10 @@ test("activity routes and sidebar links exist once per workspace, using distinct
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   for (const route of ["/hoc-tap/nhat-ky-hoat-dong", "/giao-vien/nhat-ky-hoat-dong", "/quan-ly/nhat-ky-hoat-dong", "/quan-tri-nen-tang/hoat-dong"])
     assert.equal(app.split(`path="${route}"`).length - 1, 1);
-  for (const layout of ["Teacher", "CenterManager"])
-    assert.equal(readFileSync(new URL(`../src/layouts/${layout}Layout.tsx`, import.meta.url), "utf8").split('label: "Nhật ký hoạt động"').length - 1, 1);
+  for (const [layout, nav] of [["TeacherLayout.tsx", "teacherNavigation.ts"], ["CenterManagerLayout.tsx", "centerNavigation.ts"]]) {
+    assert.match(readFileSync(new URL(`../src/layouts/${layout}`, import.meta.url), "utf8"), new RegExp(nav.replace(".ts", "")));
+    assert.equal(readFileSync(new URL(`../src/routes/${nav}`, import.meta.url), "utf8").split('label: "Nhật ký hoạt động"').length - 1, 1);
+  }
 });
 test("notification resource links come from the server and ops retry retains an action ID", () => {
   const page = readFileSync(new URL("../src/pages/NotificationsPage.tsx", import.meta.url), "utf8");

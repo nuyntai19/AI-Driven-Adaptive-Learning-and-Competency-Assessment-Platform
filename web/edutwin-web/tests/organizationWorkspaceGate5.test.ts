@@ -227,6 +227,7 @@ test("5. Teacher CRUD maintains RowVersion for OCC", () => {
     status: "Active",
     classCount: 2,
     rowVersion: "0x0000000000000101",
+    userRowVersion: "0x0000000000000101",
   };
 
   const updateReq: UpdateTeacherRequest = {
@@ -276,6 +277,7 @@ test("6. Student CRUD and reset password maintain RowVersion for OCC", () => {
     status: "Active",
     activeClassCount: 3,
     rowVersion: "0x0000000000000202",
+    userRowVersion: "0x0000000000000202",
   };
 
   const updateReq: UpdateStudentRequest = {
@@ -671,6 +673,7 @@ test("12. DTO models have zero fake fields, zero simulated KPIs", () => {
     status: "Active",
     classCount: 3,
     rowVersion: "0x66",
+    userRowVersion: "0x66",
   };
 
   assert.equal((teacher as unknown as Record<string, unknown>).rating, undefined);

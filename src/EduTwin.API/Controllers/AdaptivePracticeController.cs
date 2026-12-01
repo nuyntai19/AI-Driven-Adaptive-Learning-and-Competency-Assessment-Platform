@@ -205,6 +205,7 @@ public sealed class AdaptivePracticeController : ControllerBase
     [HttpGet("sessions/{sessionId:guid}/hint")]
     [Authorize(Policy = "recommendations.student.read_own")]
     [ProducesResponseType(typeof(AdaptivePracticeHintDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetHint(
         [FromRoute] Guid sessionId,
         [FromQuery] ulong sessionItemId,
@@ -220,6 +221,10 @@ public sealed class AdaptivePracticeController : ControllerBase
         {
             var hint = await _engine.GetHintAsync(_tenantContext.CenterId.Value, _tenantContext.UserId.Value, sessionId, sessionItemId, level, ct);
             return Ok(hint);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+        {
+            return NotFound(CreateProblem("SESSION_ITEM_NOT_FOUND", "Không tìm thấy câu hỏi thuộc phiên luyện tập.", StatusCodes.Status404NotFound));
         }
         catch (InvalidOperationException ex)
         {
@@ -333,14 +338,14 @@ public sealed class AdaptivePracticeController : ControllerBase
         return Ok(alerts);
     }
 
-    private ProblemDetails CreateProblem(string errorCode, string detail)
+    private ProblemDetails CreateProblem(string errorCode, string detail, int status = StatusCodes.Status400BadRequest)
     {
         var traceId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
         var p = new ProblemDetails
         {
-            Title = "Yêu cầu không hợp lệ",
+            Title = status == StatusCodes.Status404NotFound ? "Không tìm thấy tài nguyên" : "Yêu cầu không hợp lệ",
             Detail = detail,
-            Status = StatusCodes.Status400BadRequest,
+            Status = status,
             Instance = HttpContext.Request.Path
         };
         p.Extensions["traceId"] = traceId;
