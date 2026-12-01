@@ -48,7 +48,6 @@ const CenterManagerSubjectListView: React.FC = () => {
   const [createDescription, setCreateDescription] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [createDuplicate, setCreateDuplicate] = useState<SubjectDto | null>(null);
-  const [createDuplicate, setCreateDuplicate] = useState<SubjectDto | null>(null);
 
   const [detailSubject, setDetailSubject] = useState<SubjectDto | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
@@ -880,6 +879,7 @@ const LegacySubjectListPage: React.FC = () => {
   const [createName, setCreateName] = useState("");
   const [createDescription, setCreateDescription] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
+  const [createDuplicate, setCreateDuplicate] = useState<SubjectDto | null>(null);
 
   const [detailSubject, setDetailSubject] = useState<SubjectDto | null>(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
