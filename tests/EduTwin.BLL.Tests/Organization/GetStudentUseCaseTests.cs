@@ -729,6 +729,9 @@ public class GetStudentUseCaseTests
         var subjectId = Guid.NewGuid();
         var teacherId = Guid.NewGuid();
         await SeedClassAsync(dbContext, studentId, classId: classId, teacherId: teacherId, subjectId: subjectId, className: "C1");
+        var enrolledClass = await dbContext.Classes.FindAsync(classId);
+        enrolledClass!.GradeLevel = 11;
+        await dbContext.SaveChangesAsync();
 
         var sut = new GetStudentUseCase(dbContext, _mockTenantContext.Object, _mockOwnershipGuard.Object);
         var result = await sut.ExecuteAsync(studentId);
@@ -736,6 +739,8 @@ public class GetStudentUseCaseTests
         Assert.True(result.IsSuccess);
         Assert.Single(result.Data!.Classes);
         var c = result.Data.Classes[0];
+        Assert.Equal((byte?)11, c.GradeLevel);
+        Assert.Equal("Current", c.LearningScope);
         Assert.False(string.IsNullOrEmpty(c.Subject.SubjectName));
         Assert.False(string.IsNullOrEmpty(c.Teacher.DisplayName));
         Assert.Equal($"Subject {subjectId.ToString()[..4]}", c.Subject.SubjectName);

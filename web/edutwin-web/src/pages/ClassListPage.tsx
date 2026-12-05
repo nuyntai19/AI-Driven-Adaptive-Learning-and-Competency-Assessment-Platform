@@ -12,7 +12,7 @@ import type {
   StudentDto,
 } from "../types/organization";
 import { useAuthStore } from "../stores/authStore";
-import { extractProblemDetails, isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
+import { extractProblemDetails, isOptimisticConcurrencyConflict as isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
 import {
   evaluateClassCapabilities,
   toggleStudentSelection,
@@ -136,7 +136,7 @@ const CenterManagerClassListView: React.FC = () => {
   };
 
   const { data, isLoading, isFetching, isError, error: listError, refetch } = useQuery({
-    queryKey: ["classes", queryParams.page, queryParams.pageSize, queryParams.status],
+    queryKey: ["classes", queryParams],
     queryFn: () => organizationApi.listClasses(queryParams),
   });
 
@@ -717,7 +717,7 @@ const CenterManagerClassListView: React.FC = () => {
             >
               <div>
                 <p className="font-semibold">{feedback.message}</p>
-                {feedback.traceId && (
+                {feedback.traceId && !feedback.message.includes(feedback.traceId) && (
                   <p className="mt-1 font-mono text-xs opacity-75">Trace ID: {feedback.traceId}</p>
                 )}
               </div>
@@ -1651,7 +1651,7 @@ const LegacyClassListPage: React.FC = () => {
   };
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
-    queryKey: ["classes", queryParams.page, queryParams.pageSize, queryParams.status],
+    queryKey: ["classes", queryParams],
     queryFn: () => organizationApi.listClasses(queryParams),
   });
 

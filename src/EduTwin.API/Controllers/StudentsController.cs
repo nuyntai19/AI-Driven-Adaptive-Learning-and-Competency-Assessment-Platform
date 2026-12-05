@@ -390,6 +390,16 @@ public class StudentsController : ControllerBase
             });
         }
 
+        if (result.ErrorCode == ErrorCodes.StudentGradeChangeBlocked)
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Chưa thể đổi khối học sinh.",
+                Detail = result.ErrorMessage,
+                Instance = HttpContext.Request.Path,
+                Extensions = { ["errorCode"] = result.ErrorCode, ["traceId"] = HttpContext.TraceIdentifier }
+            });
+
         throw new InvalidOperationException($"Unexpected error code: {result.ErrorCode}");
     }
 

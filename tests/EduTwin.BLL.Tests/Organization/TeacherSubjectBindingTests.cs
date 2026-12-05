@@ -103,7 +103,7 @@ public sealed class TeacherSubjectBindingTests : IDisposable
         var sut = new UpdateClassUseCase(_db, _tenant, TimeProvider.System, NullLogger<UpdateClassUseCase>.Instance);
         var result = await sut.ExecuteAsync(entity.ClassId, new UpdateClassRequest { ClassName = entity.ClassName,
             GradeLevel = 10, TeacherId = replacement.TeacherId, Status = ClassStatus.Active, RowVersion = entity.RowVersion.ToString() });
-        Assert.Equal(ErrorCodes.ValidationFailed, result.ErrorCode);
+        Assert.Equal(ErrorCodes.ClassTeacherIncompatible, result.ErrorCode);
         Assert.Equal(original.TeacherId, (await _db.Classes.SingleAsync()).TeacherId);
     }
 

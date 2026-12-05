@@ -116,7 +116,7 @@ public class UpdateClassUseCase : IUpdateClassUseCase
 
         if (centerAndTeacher.Teacher.SubjectId != existingClass.SubjectId ||
             (request.TeacherId != existingClass.TeacherId && centerAndTeacher.Teacher.Status != UserStatus.Active))
-            return UpdateClassResult.Failure(ErrorCodes.ValidationFailed);
+            return UpdateClassResult.Failure(ErrorCodes.ClassTeacherIncompatible);
 
         if (existingClass.RowVersion != expectedRowVersion)
         {
@@ -145,7 +145,7 @@ public class UpdateClassUseCase : IUpdateClassUseCase
         if (existingClass.GradeLevel != request.GradeLevel)
         {
             if (await _context.ClassCurriculumApplications.AnyAsync(a => a.CenterId == centerId && a.ClassId == classId && a.EndedAt == null, cancellationToken))
-                return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
             // 1. Check attached Curricula
             var attachedCurricula = await _context.CurriculumClasses
                 .Where(cc => cc.ClassId == classId && cc.CenterId == centerId)
@@ -161,14 +161,14 @@ public class UpdateClassUseCase : IUpdateClassUseCase
                 {
                     if (attachedCurricula.Any(c => c.GradeLevel.HasValue))
                     {
-                        return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                        return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
                     }
                 }
                 else
                 {
                     if (attachedCurricula.Any(c => c.GradeLevel.HasValue && c.GradeLevel.Value != request.GradeLevel.Value))
                     {
-                        return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                        return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
                     }
                 }
             }
@@ -194,14 +194,14 @@ public class UpdateClassUseCase : IUpdateClassUseCase
                 {
                     if (a.QuestionGrades.Count > 0)
                     {
-                        return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                        return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
                     }
                 }
                 else
                 {
                     if (a.QuestionGrades.Any(g => g != request.GradeLevel.Value))
                     {
-                        return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                        return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
                     }
                 }
             }
@@ -219,7 +219,7 @@ public class UpdateClassUseCase : IUpdateClassUseCase
 
                 if (hasStudentGradeMismatch)
                 {
-                    return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                    return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
                 }
             }
             else
@@ -229,7 +229,7 @@ public class UpdateClassUseCase : IUpdateClassUseCase
 
                 if (hasActiveStudents)
                 {
-                    return UpdateClassResult.Failure(ErrorCodes.InvalidStateTransition);
+                    return UpdateClassResult.Failure(ErrorCodes.ClassGradeChangeBlocked);
                 }
             }
         }

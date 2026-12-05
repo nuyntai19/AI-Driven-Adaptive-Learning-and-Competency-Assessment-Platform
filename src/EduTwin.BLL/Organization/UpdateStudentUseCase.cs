@@ -122,8 +122,8 @@ public class UpdateStudentUseCase : IUpdateStudentUseCase
                 cs.Class.Status == ClassStatus.Active && cs.Class.GradeLevel.HasValue &&
                 cs.Class.GradeLevel.Value != request.GradeLevel)
             .AnyAsync(cancellationToken))
-            return UpdateStudentResult.Failure(ErrorCodes.ValidationFailed,
-                "Không thể đổi khối khi học sinh còn học trong lớp có khối khác. Hãy xử lý việc chuyển lớp hoặc ngoại lệ trước; bài làm và điểm lịch sử không bị thay đổi.");
+            return UpdateStudentResult.Failure(ErrorCodes.StudentGradeChangeBlocked,
+                "Không thể đổi khối khi học sinh còn tham gia lớp đang hoạt động khác khối. Vào Lớp học, kết thúc ghi danh ở các lớp không phù hợp, rồi đổi khối và ghi danh vào lớp mới. Không xóa lớp hoặc bài làm cũ; lịch sử học tập được giữ nguyên.");
 
         _dbContext.Entry(student).Property(s => s.RowVersion).OriginalValue = parsedRowVersion;
 

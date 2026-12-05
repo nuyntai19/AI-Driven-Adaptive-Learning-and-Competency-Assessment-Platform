@@ -72,6 +72,19 @@ public class ClassesControllerTests
         Assert.Equal(ErrorCodes.InvalidStateTransition, problem.Extensions["errorCode"]);
     }
 
+    [Theory]
+    [InlineData(ErrorCodes.ClassGradeChangeBlocked)]
+    [InlineData(ErrorCodes.ClassTeacherIncompatible)]
+    public async Task UpdateClass_Constraint_ReturnsActionable400(string code)
+    {
+        _mockUpdateClassUseCase.Setup(x => x.ExecuteAsync(It.IsAny<Guid>(), It.IsAny<UpdateClassRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UpdateClassResult.Failure(code));
+        var result = await _controller.UpdateClass(Guid.NewGuid(), new UpdateClassRequest(), CancellationToken.None);
+        var problem = Assert.IsType<ProblemDetails>(Assert.IsType<BadRequestObjectResult>(result).Value);
+        Assert.Equal(code, problem.Extensions["errorCode"]);
+        Assert.False(string.IsNullOrWhiteSpace(problem.Detail));
+    }
+
     [Fact]
     public async Task Controller_SuccessMetaContainsTraceIdAndTimestamp()
     {

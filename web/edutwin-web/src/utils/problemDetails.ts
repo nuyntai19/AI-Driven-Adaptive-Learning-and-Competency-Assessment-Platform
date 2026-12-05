@@ -110,6 +110,13 @@ export function isConcurrencyConflict(error: unknown): boolean {
   return details.status === 409 || details.errorCode === "CONCURRENCY_CONFLICT" || details.errorCode === "OVERRIDE_CONFLICT";
 }
 
+/** A business-rule HTTP 409 is not a stale row-version conflict. */
+export function isOptimisticConcurrencyConflict(error: unknown): boolean {
+  const details = extractProblemDetails(error);
+  return details.errorCode === "CONCURRENCY_CONFLICT" ||
+    (!details.errorCode && details.status === 409);
+}
+
 export function isConcurrencyConflictError(error: any): boolean {
   return error?.response?.status === 409 || error?.status === 409 || isConcurrencyConflict(error);
 }
@@ -139,6 +146,9 @@ export function mapSafeOperationalError(
   const details = extractProblemDetails(error);
   const messages: Record<string, string> = {
     VALIDATION_FAILED: "Dữ liệu nhập vào chưa hợp lệ. Vui lòng kiểm tra lại các trường bắt buộc.",
+    STUDENT_GRADE_CHANGE_BLOCKED: "Chưa thể đổi khối vì học sinh còn tham gia lớp đang hoạt động khác khối. Vào Lớp học để kết thúc ghi danh ở các lớp không phù hợp, sau đó đổi khối và ghi danh vào lớp mới. Không cần xóa lớp hoặc bài làm cũ.",
+    CLASS_GRADE_CHANGE_BLOCKED: "Chưa thể đổi hoặc bỏ khối lớp: còn học sinh khác khối, giáo trình đang áp dụng hoặc bài tập không phù hợp với khối mới. Kiểm tra danh sách học sinh, giáo trình và bài tập của lớp trước khi đổi; giữ nguyên lịch sử học tập.",
+    CLASS_TEACHER_INCOMPATIBLE: "Giáo viên phụ trách phải cùng bộ môn với lớp và đang hoạt động khi được phân công mới. Vui lòng chọn giáo viên phù hợp.",
     TEACHER_SUBJECT_CHANGE_BLOCKED: "Không thể đổi bộ môn vì giáo viên còn phụ trách lớp đang hoạt động thuộc môn khác. Vui lòng chuyển giao các lớp này cho giáo viên phù hợp trước khi đổi môn.",
     RESOURCE_NOT_FOUND: "Không tìm thấy dữ liệu trong phạm vi được phép truy cập.",
     FORBIDDEN_RESOURCE: "Bạn không có quyền thực hiện thao tác này.",

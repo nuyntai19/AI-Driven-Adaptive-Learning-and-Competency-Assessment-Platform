@@ -171,9 +171,9 @@ export function SafeErrorPanel({ error, fallback, onRetry }: SafeErrorPanelProps
 
   return (
     <section role="alert" aria-live="assertive" className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-4">
-      <h2 className="text-sm font-semibold text-rose-100">Không thể tải dữ liệu</h2>
-      <p className="mt-1 text-sm text-rose-100/80">{messageWithoutDuplicateTrace}</p>
-      {traceId && <p className="mt-2 break-all font-mono text-xs text-rose-200/70">Trace ID: {traceId}</p>}
+      <h2 className="text-sm font-semibold" style={{color:'var(--cm-text)'}}>Không thể tải dữ liệu</h2>
+      <p className="mt-1 text-sm" style={{color:'var(--cm-text)'}}>{messageWithoutDuplicateTrace}</p>
+      {traceId && <p className="mt-2 break-all font-mono text-xs" style={{color:'var(--cm-text-secondary)'}}>Mã theo dõi: {traceId}</p>}
       {onRetry && (
         <button type="button" className="cm-secondary-button mt-3" onClick={onRetry}>Thử lại</button>
       )}

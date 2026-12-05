@@ -1,5 +1,8 @@
 /* Unlayered and scoped: actor workspace defaults must not shrink these surfaces.
    Student's larger existing text tokens are retained; other actors get 16/14px. */
+.notification-surface article[aria-label] {
+  scroll-margin-top: 6rem;
+}
 .notification-surface {
   --notification-body: max(1rem, var(--text-base, 1rem));
   --notification-meta: max(0.875rem, var(--text-sm, 0.875rem));

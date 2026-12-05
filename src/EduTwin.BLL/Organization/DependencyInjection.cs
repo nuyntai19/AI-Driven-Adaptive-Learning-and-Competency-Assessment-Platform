@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<IListClassesUseCase, ListClassesUseCase>();
         services.AddScoped<IGetClassUseCase, GetClassUseCase>();
         services.AddScoped<ClassReportsUseCase>();
+        services.AddScoped<CenterAcademicReportService>();
         services.AddScoped<ICreateClassUseCase, CreateClassUseCase>();
         services.AddScoped<IUpdateClassUseCase, UpdateClassUseCase>();
         services.AddScoped<IAddStudentsToClassUseCase, AddStudentsToClassUseCase>();

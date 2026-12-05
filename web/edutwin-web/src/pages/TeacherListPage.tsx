@@ -12,7 +12,7 @@ import type {
 } from "../types/organization";
 import { useAuthStore } from "../stores/authStore";
 import { permissions } from "../auth/permissions";
-import { extractProblemDetails, isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
+import { extractProblemDetails, isOptimisticConcurrencyConflict as isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
 import {
   CenterManagerThemeScope,
   PageHeader,
@@ -455,7 +455,7 @@ const CenterManagerTeacherListView: React.FC = () => {
             >
               <div>
                 <p className="font-semibold">{feedback.message}</p>
-                {feedback.traceId && (
+                {feedback.traceId && !feedback.message.includes(feedback.traceId) && (
                   <p className="mt-1 font-mono text-xs opacity-75">Trace ID: {feedback.traceId}</p>
                 )}
               </div>

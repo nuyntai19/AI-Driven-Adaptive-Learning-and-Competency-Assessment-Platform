@@ -9,7 +9,7 @@ import { mapSafeOperationalError } from "../utils/problemDetails";
  * Only same-grade classes are offered: an other-grade exception needs a
  * written reason, which the class page collects.
  */
-export function StudentClassAssignment({ studentId, gradeLevel }: { studentId: string; gradeLevel: number }) {
+export function StudentClassAssignment({ studentId, gradeLevel, pendingGradeLevel = gradeLevel }: { studentId: string; gradeLevel: number; pendingGradeLevel?: number }) {
   const queryClient = useQueryClient();
   const detail = useQuery({
     queryKey: ["studentDetail", studentId],
@@ -35,9 +35,16 @@ export function StudentClassAssignment({ studentId, gradeLevel }: { studentId: s
   const available = initialEnrollmentClasses(activeClasses.data?.data ?? [], gradeLevel)
     .filter((item) => !joinedIds.has(item.classId));
   const isLoading = detail.isLoading || activeClasses.isLoading;
+  const gradeChanged = pendingGradeLevel !== gradeLevel;
+  const conflicts = joined.filter(item => item.status === "Active" && item.gradeLevel != null && item.gradeLevel !== pendingGradeLevel);
 
   return (
     <div className="space-y-2">
+      {gradeChanged && <p role="alert" className="rounded-lg border border-amber-500/40 p-3 text-sm text-[var(--cm-text)]">
+        {conflicts.length > 0
+          ? `Chưa thể đổi sang Khối ${pendingGradeLevel}: học sinh còn tham gia ${conflicts.map(item => `${item.className} (Khối ${item.gradeLevel})`).join(", ")}. Vào Lớp học để kết thúc ghi danh ở các lớp này trước, rồi đổi khối. Bài làm và điểm cũ được giữ nguyên.`
+          : "Khối mới chưa được lưu. Hãy lưu thông tin học sinh trước khi ghi danh vào lớp khác."}
+      </p>}
       <p className="block text-xs font-medium text-[var(--cm-text-secondary)]">
         Lớp học đang tham gia ({joined.length})
       </p>
@@ -67,7 +74,7 @@ export function StudentClassAssignment({ studentId, gradeLevel }: { studentId: s
               <span className="min-w-0 truncate">{item.className} · {item.subject.subjectName}</span>
               <button
                 type="button"
-                disabled={addToClass.isPending}
+                disabled={addToClass.isPending || gradeChanged}
                 onClick={() => addToClass.mutate(item.classId)}
                 className="cm-secondary-button h-7 shrink-0 px-2 text-xs disabled:opacity-50"
               >

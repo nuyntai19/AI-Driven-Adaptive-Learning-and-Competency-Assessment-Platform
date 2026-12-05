@@ -18,6 +18,7 @@ const ActivityPage = lazy(() => import("./pages/ActivityPage").then((module) => 
 const TeacherListPage = lazy(() => import("./pages/TeacherListPage").then((module) => ({ default: module.TeacherListPage })));
 const ClassListPage = lazy(() => import("./pages/ClassListPage").then((module) => ({ default: module.ClassListPage })));
 const CenterClassReportPage = lazy(() => import("./pages/CenterClassReportPage").then((module) => ({ default: module.CenterClassReportPage })));
+const CenterReportsPage = lazy(() => import("./pages/CenterReportsPage").then(module => ({default: module.CenterReportsPage})));
 const StudentListPage = lazy(() => import("./pages/StudentListPage").then((module) => ({ default: module.StudentListPage })));
 const SubjectListPage = lazy(() => import("./pages/SubjectListPage").then((module) => ({ default: module.SubjectListPage })));
 const StudentAssignmentsPage = lazy(() => import("./pages/StudentAssignmentsPage").then((module) => ({ default: module.StudentAssignmentsPage })));
@@ -144,6 +145,9 @@ function App() {
               </Route>
 
               {/* Organization Management */}
+              <Route element={<PermissionRoute allOf={[permissions.dashboardsCenterRead, permissions.classesRead, permissions.studentsRead]} accountTypes={["CenterManager"]} />}>
+                <Route path="/quan-ly/bao-cao" element={<CenterReportsPage />} />
+              </Route>
               <Route element={<PermissionRoute allOf={[permissions.teachersRead]} />}>
                 <Route path="/quan-ly/giao-vien" element={<TeacherListPage />} />
               </Route>

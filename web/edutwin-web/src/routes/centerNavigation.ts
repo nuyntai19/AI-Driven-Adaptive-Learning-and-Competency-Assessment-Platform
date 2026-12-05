@@ -24,6 +24,7 @@ export const navigationGroups: NavigationGroup[] = [
     label: "Tổng quan",
     items: [
       { label: "Tổng quan trung tâm", to: "/quan-ly/tong-quan-trung-tam", permissions: [permissions.dashboardsCenterRead], match: startsWith("/quan-ly/tong-quan-trung-tam") },
+      { label: "Thống kê & Báo cáo", to: "/quan-ly/bao-cao", permissions: [permissions.dashboardsCenterRead, permissions.classesRead, permissions.studentsRead], match: startsWith("/quan-ly/bao-cao") },
       { label: "Hồ sơ trung tâm", to: "/quan-ly/trung-tam", permissions: [permissions.centerRead], match: startsWith("/quan-ly/trung-tam") },
     ],
   },

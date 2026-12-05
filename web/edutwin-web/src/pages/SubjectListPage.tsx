@@ -11,7 +11,7 @@ import type {
 import type { ProblemDetails } from "../types/auth";
 import { useAuthStore } from "../stores/authStore";
 import { permissions } from "../auth/permissions";
-import { isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
+import { isOptimisticConcurrencyConflict as isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
 import {
   CenterManagerThemeScope,
   PageHeader,
@@ -475,7 +475,7 @@ const CenterManagerSubjectListView: React.FC = () => {
             >
               <div>
                 <p className="font-semibold">{feedback.message}</p>
-                {feedback.traceId && (
+                {feedback.traceId && !feedback.message.includes(feedback.traceId) && (
                   <p className="mt-1 font-mono text-xs opacity-75">Trace ID: {feedback.traceId}</p>
                 )}
               </div>

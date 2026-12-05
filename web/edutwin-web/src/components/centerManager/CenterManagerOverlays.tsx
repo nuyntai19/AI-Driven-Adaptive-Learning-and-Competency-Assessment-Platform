@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useId, useRef, type ReactNode } from "react";
 import { useModalAccessibility } from "../../utils/useModalAccessibility";
+import { useThemeMode } from "../../utils/themeMode";
 
 interface DrawerProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface DrawerProps {
 }
 
 export function Drawer({ isOpen, title, description, onClose, children, footer }: DrawerProps) {
+  const { theme } = useThemeMode();
   const containerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -22,7 +24,7 @@ export function Drawer({ isOpen, title, description, onClose, children, footer }
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
-    <div data-actor="center-manager" className="fixed inset-0 z-50 flex justify-end bg-slate-950/70" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div data-actor="center-manager" data-theme={theme} className="fixed inset-0 z-50 flex justify-end bg-slate-950/70" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <aside
         ref={containerRef}
         role="dialog"
@@ -66,6 +68,7 @@ export function Modal({
   footer,
   maxWidth = "max-w-lg",
 }: ModalProps) {
+  const { theme } = useThemeMode();
   const containerRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -78,6 +81,7 @@ export function Modal({
   return createPortal(
     <div
       data-actor="center-manager"
+      data-theme={theme}
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/70 p-4"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
@@ -136,6 +140,7 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
+  const { theme } = useThemeMode();
   const containerRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -146,7 +151,7 @@ export function ConfirmDialog({
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
-    <div data-actor="center-manager" className="fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div data-actor="center-manager" data-theme={theme} className="fixed inset-0 z-50 grid place-items-center bg-slate-950/70 p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={containerRef} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1} className="cm-surface w-full max-w-md p-6">
         <h2 id={titleId} className="text-lg font-semibold text-[var(--cm-text)]">{title}</h2>
         <p id={descriptionId} className="mt-2 text-sm leading-6 text-[var(--cm-text-secondary)]">{description}</p>

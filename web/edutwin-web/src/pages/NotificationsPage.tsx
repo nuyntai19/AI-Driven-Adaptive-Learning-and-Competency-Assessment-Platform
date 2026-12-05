@@ -79,10 +79,24 @@ function EmptyInbox({ sent = false, unread = false, filtered = false }: { sent?:
 function Paging({ page, totalPages, busy, onPage }: { page: number; totalPages: number; busy: boolean; onPage: (page: number) => void }) {
   return <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 dark:border-slate-800"><button type="button" disabled={busy || page <= 1} onClick={() => onPage(page - 1)} className={button}>← Trước</button><span className="text-xs text-slate-500">Trang {page} / {Math.max(1, totalPages)}</span><button type="button" disabled={busy || page >= totalPages} onClick={() => onPage(page + 1)} className={button}>Sau →</button></div>;
 }
+// Detail columns start at the top of the list. Reveal them even when the
+// selected item was clicked near the bottom (also handles keyboard/deep links).
+function useRevealNotificationDetail(id: string | null, label: string) {
+  useEffect(() => {
+    if (!id) return;
+    const panel = document.querySelector<HTMLElement>(`article[aria-label="${label}"]`);
+    if (!panel) return;
+    panel.tabIndex = -1;
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [id, label]);
+}
+
 function ReceivedInbox() {
   const { key, access, read, active } = useNotifications();
   const [params, setParams] = useSearchParams();
   const id = params.get("notification");
+  useRevealNotificationDetail(id, "Chi tiết thông báo");
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [filters, setFilters] = useState<NotificationFilters>({});
@@ -143,6 +157,7 @@ function SentInbox({ onCorrect }: { onCorrect: (item: NotificationSent) => void 
   const [page, setPage] = useState(1);
   const [params] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(params.get("sent"));
+  useRevealNotificationDetail(selected, "Chi tiết đã gửi");
   const list = useQuery({ queryKey: [...key, "sent", page], queryFn: ({ signal }) => notificationsApi.sent(page, signal), retry: false, staleTime: 0 });
   const detail = useQuery({ queryKey: [...key, "sent-detail", selected], queryFn: ({ signal }) => notificationsApi.sentDetail(selected!, signal), enabled: !!selected, retry: false });
   if (list.isSuccess && !list.data.data.length && !selected) return <EmptyInbox sent />;

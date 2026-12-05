@@ -95,7 +95,7 @@ export const CenterDashboardPage = () => {
                   aria-hidden="true"
                   className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_6px_#10b981] dark:bg-emerald-400 dark:shadow-[0_0_8px_#34d399]"
                 />
-                <span>Hệ sinh thái AI đang hoạt động tối ưu • Đồng bộ thời gian thực</span>
+                <span>Tổng hợp dữ liệu trung tâm • Bấm làm mới để cập nhật</span>
               </div>
 
               {dashboard && (
@@ -262,7 +262,7 @@ export const CenterDashboardPage = () => {
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/20 bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-300">
                     <span className="h-1.5 w-1.5 rounded-full bg-violet-500 dark:bg-violet-400" />
-                    100% hoạt động
+                    Tổng hồ sơ giáo viên
                   </span>
                   <span className="text-xs text-[var(--cm-text-muted)]">Hồ sơ giảng dạy</span>
                 </div>
@@ -303,7 +303,7 @@ export const CenterDashboardPage = () => {
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/20 bg-cyan-50 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-300">
                     <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400" />
-                    Đã kết nối Digital Twin
+                    Tổng hồ sơ học sinh
                   </span>
                   <span className="text-xs text-[var(--cm-text-muted)]">Hồ sơ năng lực</span>
                 </div>

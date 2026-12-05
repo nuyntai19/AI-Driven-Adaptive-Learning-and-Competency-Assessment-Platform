@@ -199,7 +199,7 @@ public class UpdateStudentUseCaseTests
         Assert.Equal(removed || archived, result.IsSuccess);
         Assert.Equal(removed || archived ? (byte)11 : (byte)10, student.GradeLevel);
         Assert.Equal((byte)10, (await db.ClassStudents.SingleAsync()).GradeLevelAtEnrollment);
-        if (!removed && !archived) Assert.Contains("chuyển lớp", result.ErrorMessage);
+        if (!removed && !archived) Assert.Contains("ghi danh", result.ErrorMessage);
     }
 
     [Fact]
@@ -764,6 +764,43 @@ public class UpdateStudentUseCaseTests
         var useCase = scope.ServiceProvider.GetRequiredService<IUpdateStudentUseCase>();
         Assert.NotNull(useCase);
         Assert.IsType<UpdateStudentUseCase>(useCase);
+    }
+
+    [Theory]
+    [InlineData(ClassStatus.Active, ClassStudentStatus.Active, false, 11, true)]
+    [InlineData(ClassStatus.Archived, ClassStudentStatus.Active, false, 11, false)]
+    [InlineData(ClassStatus.Active, ClassStudentStatus.Removed, false, 11, false)]
+    [InlineData(ClassStatus.Active, ClassStudentStatus.Active, true, 11, false)]
+    [InlineData(ClassStatus.Active, ClassStudentStatus.Active, false, 10, false)]
+    [InlineData(ClassStatus.Active, ClassStudentStatus.Active, false, null, false)]
+    public async Task GradeChange_RespectsOnlyCurrentActiveClassLinks(
+        ClassStatus classStatus, ClassStudentStatus membershipStatus, bool deleted, int? classGrade, bool blocked)
+    {
+        using var context = CreateContext(Guid.NewGuid().ToString());
+        await SeedCenterAsync(context, _centerId);
+        var student = await SeedStudentAsync(context, _centerId);
+        student.GradeLevel = 11;
+        var cls = await SeedClassAsync(context, _centerId, status: classStatus, isDeleted: deleted);
+        cls.GradeLevel = (byte?)classGrade;
+        context.ClassStudents.Add(new ClassStudent {
+            ClassId = cls.ClassId, StudentId = student.StudentId, CenterId = _centerId,
+            Status = membershipStatus, JoinedAt = _fixedTime
+        });
+        await context.SaveChangesAsync();
+        var previousName = student.FullName;
+        var request = CreateValidRequest(student.RowVersion.ToString());
+        request.GradeLevel = 10;
+        var sut = new UpdateStudentUseCase(context, _mockTenantContext.Object, _mockOwnershipGuard.Object, _mockTimeProvider.Object, _mockLogger.Object);
+        var result = await sut.ExecuteAsync(student.StudentId, request);
+        Assert.Equal(!blocked, result.IsSuccess);
+        if (blocked)
+        {
+            Assert.Equal(ErrorCodes.StudentGradeChangeBlocked, result.ErrorCode);
+            Assert.Contains("ghi danh", result.ErrorMessage);
+            Assert.Equal(11, student.GradeLevel);
+            Assert.Equal(previousName, student.FullName);
+        }
+        else Assert.Equal(10, student.GradeLevel);
     }
 
     private class ThrowingSaveChangesInterceptor : SaveChangesInterceptor

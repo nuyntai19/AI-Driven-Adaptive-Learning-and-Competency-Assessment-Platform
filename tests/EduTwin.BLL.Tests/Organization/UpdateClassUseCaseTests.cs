@@ -819,7 +819,7 @@ public class UpdateClassUseCaseTests
         var result = await sut.ExecuteAsync(classId, request);
 
         Assert.False(result.IsSuccess);
-        Assert.Equal(ErrorCodes.InvalidStateTransition, result.ErrorCode);
+        Assert.Equal(ErrorCodes.ClassGradeChangeBlocked, result.ErrorCode);
     }
 
     [Fact]
@@ -856,7 +856,7 @@ public class UpdateClassUseCaseTests
         var result = await sut.ExecuteAsync(classId, request);
 
         Assert.False(result.IsSuccess);
-        Assert.Equal(ErrorCodes.InvalidStateTransition, result.ErrorCode);
+        Assert.Equal(ErrorCodes.ClassGradeChangeBlocked, result.ErrorCode);
     }
 
     [Fact]

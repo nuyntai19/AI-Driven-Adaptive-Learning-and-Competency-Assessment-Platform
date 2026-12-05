@@ -2025,7 +2025,7 @@ const AuditPanel = ({ canReadAudit }: AuditPanelProps) => {
                   Chi tiết bản ghi kiểm toán #{selectedAudit.authorizationAuditId}
                 </h3>
                 <p className="text-xs text-[var(--cm-text-muted)] font-mono">
-                  {new Date(selectedAudit.createdAt).toLocaleString("vi-VN")} UTC
+                  {new Date(selectedAudit.createdAt).toLocaleString("vi-VN")} (giờ địa phương)
                 </p>
               </div>
               <button

@@ -317,6 +317,18 @@ public class ClassesController : ControllerBase
             });
         }
 
+        if (result.ErrorCode is ErrorCodes.ClassGradeChangeBlocked or ErrorCodes.ClassTeacherIncompatible)
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Thông tin lớp chưa phù hợp.",
+                Detail = result.ErrorCode == ErrorCodes.ClassGradeChangeBlocked
+                    ? "Không thể đổi hoặc bỏ khối lớp khi còn học sinh khác khối, giáo trình đang áp dụng hoặc bài tập không phù hợp. Hãy xử lý các liên kết trước; không xóa dữ liệu học tập cũ."
+                    : "Giáo viên phụ trách phải cùng bộ môn với lớp và đang hoạt động khi được phân công mới.",
+                Instance = HttpContext.Request.Path,
+                Extensions = { ["errorCode"] = result.ErrorCode, ["traceId"] = HttpContext.TraceIdentifier }
+            });
+
         if (result.ErrorCode == ErrorCodes.InvalidStateTransition)
         {
             return Conflict(new ProblemDetails

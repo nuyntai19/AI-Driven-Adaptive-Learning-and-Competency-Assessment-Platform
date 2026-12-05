@@ -15,7 +15,7 @@ import type {
 } from "../types/organization";
 import { useAuthStore } from "../stores/authStore";
 import { permissions } from "../auth/permissions";
-import { extractProblemDetails, isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
+import { extractProblemDetails, isOptimisticConcurrencyConflict as isConcurrencyConflict, mapSafeOperationalError } from "../utils/problemDetails";
 import {
   CenterManagerThemeScope,
   PageHeader,
@@ -255,6 +255,7 @@ const CenterManagerStudentListView: React.FC = () => {
   };
 
   const openEditModal = (student: StudentDto) => {
+    updateMutation.reset();
     setEditingStudent(student);
     setEditFullName(student.fullName);
     setEditGradeLevel(student.gradeLevel);
@@ -493,7 +494,7 @@ const CenterManagerStudentListView: React.FC = () => {
             >
               <div>
                 <p className="font-semibold">{feedback.message}</p>
-                {feedback.traceId && (
+                {feedback.traceId && !feedback.message.includes(feedback.traceId) && (
                   <p className="mt-1 font-mono text-xs opacity-75">Trace ID: {feedback.traceId}</p>
                 )}
               </div>
@@ -936,7 +937,8 @@ const CenterManagerStudentListView: React.FC = () => {
                   </select>
                 </div>
 
-                <StudentClassAssignment studentId={editingStudent.studentId} gradeLevel={editingStudent.gradeLevel} />
+                <StudentClassAssignment studentId={editingStudent.studentId} gradeLevel={editingStudent.gradeLevel} pendingGradeLevel={editGradeLevel} />
+                {updateMutation.isError && <p role="alert" className="rounded-lg border border-rose-400/40 p-3 text-sm text-[var(--cm-text)]">{mapSafeOperationalError(updateMutation.error, "Không thể cập nhật học viên.")}</p>}
 
                 <div className="flex justify-end gap-3 pt-4">
                   <button

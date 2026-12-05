@@ -121,6 +121,8 @@ public class GetStudentUseCase : IGetStudentUseCase
                 ClassId = x.Class.ClassId.ToString("D"),
                 ClassName = x.Class.ClassName,
                 AcademicYear = x.Class.AcademicYear,
+                GradeLevel = x.Class.GradeLevel,
+                LearningScope = x.Class.LearningScope.ToString(),
                 Status = x.Class.Status.ToString(),
                 RowVersion = x.Class.RowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 Subject = new ClassSubjectDto
