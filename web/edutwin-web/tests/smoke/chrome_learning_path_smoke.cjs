@@ -70,7 +70,10 @@ async function main() {
     const fill = async (selector, value) => evaluate(`(() => { const e=document.querySelector(${JSON.stringify(selector)}); if(!e) throw new Error('Missing input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)}); e.dispatchEvent(new Event('input',{bubbles:true})); e.dispatchEvent(new Event('change',{bubbles:true})); })()`);
     const capture = async name => { const r = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }); fs.writeFileSync(path.join(output, name + '.png'), Buffer.from(r.data, 'base64')); };
     const clean = async () => { assert.deepEqual(errors, [], 'Uncaught browser errors'); assert.deepEqual(await evaluate('window.__verification.unknown'), [], 'Unhandled fixture requests'); };
-    const check = async (name, action) => { await action(); results.push({ name, kind: 'real-chrome-component-fixture', status: 'PASS' }); console.log('PASS ' + name); };
+    const check = async (name, action) => {
+      try { await action(); results.push({ name, kind: 'real-chrome-component-fixture', status: 'PASS' }); console.log('PASS ' + name); }
+      catch (error) { results.push({ name, status: 'FAIL', error: error.message }); console.error('FAIL ' + name + ': ' + error.message.split('\n')[0]); process.exitCode = 1; }
+    };
 
     await open('placement');
     await check('placement keeps deferred questions editable and submits only after explicit confirmation', async () => {
@@ -81,7 +84,7 @@ async function main() {
       await click(`document.querySelector('button[aria-label="Câu 1, Đã để sau"]')`);
       await wait(`document.querySelector('[aria-current="step"]')?.textContent === "1"`, 'revisit deferred question');
       await click(button('Kiểm tra và nộp phần này'));
-      await wait('document.body.innerText.includes("Câu chưa nộp: 1, 2, 3")', 'review missing questions');
+      await wait('document.body.innerText.includes("Câu chưa trả lời: 1, 2, 3")', 'review missing questions');
       assert.equal(await evaluate('window.__verification.requests.filter(r=>r.url.endsWith("/evaluate-v4")).length'), 0);
       await click(button('Nộp và hoàn thành'));
       await wait('document.body.innerText.includes("Câu đã bỏ qua: chưa đủ bằng chứng.")', 'placement evaluation after confirmation');
@@ -96,8 +99,21 @@ async function main() {
       await wait('document.body.innerText.includes("Trang 1 / 2")', 'first inbox page');
       assert.equal(await evaluate(button('← Trước') + '.disabled'), true);
       await click(button('Sau →'));
+      // A delayed filter reset must not send an early Next click back to page one.
+      await sleep(300);
+      assert.equal(await evaluate('window.__verification.requests.filter(r=>r.url==="/notifications").at(-1)?.params.page'), 2, 'No delayed request for page 1 after Next');
       await wait('document.body.innerText.includes("Trang 2 / 2")', 'second inbox page');
       assert.equal(await evaluate(button('Sau →') + '.disabled'), true);
+      await click('document.querySelector("summary")');
+      await fill('input[type=search]', '   ');
+      await sleep(350);
+      assert.ok(await evaluate('document.body.innerText.includes("Trang 2 / 2")'), 'Equivalent empty search keeps page 2');
+      await fill('input[type=search]', 'Thông báo kiểm thử 21');
+      await wait('document.body.innerText.includes("Trang 1 / 1") && document.body.innerText.includes("Thông báo kiểm thử 21")', 'actual filter resets to first page');
+      await fill('input[type=search]', '');
+      await wait('document.body.innerText.includes("Trang 1 / 2")', 'clear filter restores the list');
+      await click(button('Sau →'));
+      await wait('document.body.innerText.includes("Trang 2 / 2")', 'next after filter reset');
       await click(button('← Trước'));
       await wait('document.body.innerText.includes("Trang 1 / 2")', 'previous inbox page');
       await click(button('Sau →'));
@@ -139,11 +155,14 @@ async function main() {
     });
 
     await open('goal-graph');
-    await check('placement registration automatically adds required graph foundations', async () => {
+    await check('placement registration asks before accepting additional graph foundations', async () => {
       await click(`Array.from(document.querySelectorAll('label')).find(e=>e.textContent.trim().startsWith('Kỹ năng nền'))?.querySelector('input')`);
       await wait('document.body.innerText.includes("Nền tảng bắt buộc được thêm theo đồ thị tri thức")', 'required foundation');
       assert.equal(await evaluate(`Boolean(document.querySelector('input[name="prerequisite-choice"]'))`), false);
       await click(`Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==='Bắt đầu kiểm tra')`);
+      await wait(`Boolean(${button('Đồng ý thêm và bắt đầu')})`, 'confirm additional foundations');
+      assert.equal(await evaluate('window.__verification.accepted'), false);
+      await click(button('Đồng ý thêm và bắt đầu'));
       await wait('window.__verification.accepted', 'placement accepted');
       assert.deepEqual(await evaluate('window.__verification.goal.targetSkillIds'), ['target']);
       assert.deepEqual(await evaluate('window.__verification.goal.selfReportedPrerequisiteSkillIds'), []);

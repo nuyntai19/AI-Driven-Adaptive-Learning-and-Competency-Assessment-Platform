@@ -22,6 +22,28 @@ const rich = component("math/RichMathText", { "../../utils/mathExpression": math
 const preview = component("math/MathPreviewCore", { "./mathPreviewUtils": previewUtils, "./RichMathText": rich });
 const rubric = component("reviews/RubricGradeView", { "../math/RichMathText": rich });
 
+test("legacy tutor feedback renders bare set notation alongside delimited math without repairing the answer", () => {
+  for (const text of [
+    String.raw`Em viết D\setminus\mathbb{R}\{2\} thay vì \mathbb{R}\setminus\{2\}.`,
+    String.raw`Em viết D\setminus\mathbb{R}\left\{2\right\} thay vì $D=\mathbb{R}\setminus\{2\}$.`,
+    String.raw`Em viết D\setminus\mathbb{R}\{2\}, loại điểm $x=2$.`,
+    String.raw`Điều kiện x - 2 \neq 0 nên x \neq 2.`,
+    String.raw`Tập hợp \mathbb{R}\setminus\{\frac{1}{2}\} là kết quả.`,
+    String.raw`Kết quả D = \mathbb{R}\setminus\{2\}.`,
+  ]) {
+    const html = renderToStaticMarkup(React.createElement(rich.RichMathText, { text }));
+    assert.match(html, /class="katex"/);
+    assert.doesNotMatch(html, /katex-error/);
+    const visible = html.replace(/<annotation[\s\S]*?<\/annotation>/g, "");
+    assert.doesNotMatch(visible, /\\(?:mathbb|setminus|neq|frac)/);
+    if (text.includes("D\\setminus")) {
+      assert.match(html, /D\\setminus\\mathbb/);
+      const sourceMath = mathExpression.tokenizePlainText(text.split(" thay vì ")[0]).filter(p => p.type === "math");
+      assert.ok(sourceMath.some(p => p.latex?.startsWith(String.raw`D\setminus\mathbb`)));
+    }
+  }
+});
+
 test("whole formula delimiters are removed for the KaTeX formula API, not mixed content", () => {
   for (const formula of ["$ \\text{10} $", "$$ \\text{10} $$", "\\( \\text{10} \\)", "\\[ \\text{10} \\]", "\\text{10}"]) {
     assert.equal(previewUtils.unwrapMathDelimiters(formula), "\\text{10}");

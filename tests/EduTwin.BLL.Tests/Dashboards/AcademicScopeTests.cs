@@ -67,6 +67,41 @@ public class AcademicScopeTests
         Assert.Equal(["1"],result.Data!.Topics.Select(t=>t.TopicNodeId));
     }
     [Fact]
+    public async Task StudentTwin_FallbackKeepsVisiblePracticeUntilExamIsPublishedAndApproved()
+    {
+        await using var db = NewDb();
+        var ids = await Seed(db);
+        var exam = new DAL.Assignments.Assignment { CenterId = CenterId, ClassId = ids.Current,
+            AssignmentId = Guid.NewGuid(), CreatedByTeacherId = TeacherId, Title = "Exam", Kind = Contracts.Assignments.AssignmentKind.Final, CreatedAt = Now, UpdatedAt = Now };
+        db.Assignments.Add(exam);
+        db.Questions.Add(new Question { CenterId = CenterId, QuestionId = 42, SubjectId = SubjectId,
+            PrimaryTopicNodeId = 1, QuestionText = "Q", CorrectAnswer = "1", Solution = "1", LanguageCode = "vi", CreatedAt = Now, UpdatedAt = Now });
+        foreach (var hidden in new[] { false, true })
+            db.Attempts.Add(new DAL.AssessmentAndReasoning.Attempt { CenterId = CenterId, StudentId = StudentId,
+                QuestionId = 42, AssignmentId = hidden ? exam.AssignmentId : null, IsCorrect = hidden,
+                FinalAnswer = hidden ? "1" : "0", ReasoningLanguage = "vi", ClientSubmissionId = Guid.NewGuid(),
+                CreatedAt = hidden ? Now.AddMinutes(1) : Now, UpdatedAt = Now });
+        var progress = new DAL.Assignments.StudentAssignmentProgress { CenterId = CenterId, StudentId = StudentId, AssignmentId = exam.AssignmentId, CreatedAt = Now, UpdatedAt = Now };
+        db.StudentAssignmentProgresses.Add(progress);
+        await db.SaveChangesAsync();
+        var tenant = new Mock<BLL.IdentityAndTenancy.ITenantContext>();
+        tenant.Setup(t => t.IsResolved).Returns(true); tenant.Setup(t => t.CenterId).Returns(CenterId); tenant.Setup(t => t.UserId).Returns(StudentId);
+        var twin = new BLL.DigitalTwin.GetStudentTwinUseCase(db, tenant.Object);
+        async Task AssertMastery(decimal expected)
+        {
+            var topic = Assert.Single((await twin.ExecuteAsync(SubjectId, ids.Current, false, default)).Data!.Topics);
+            Assert.Equal(1u, topic.EvidenceCount);
+            Assert.Equal(expected, topic.MasteryPercentage);
+        }
+        await AssertMastery(0m);
+        exam.ResultsPublishedAt = Now;
+        await db.SaveChangesAsync();
+        await AssertMastery(0m);
+        progress.TeacherFinalReviewStatus = Contracts.Assignments.TeacherFinalReviewStatus.Approved;
+        await db.SaveChangesAsync();
+        await AssertMastery(100m);
+    }
+    [Fact]
     public async Task HistoryScope_WithOnlyCurrentClasses_IsEmpty_AndRejectsCurrentClassSelection()
     {
         await using var db=NewDb(); var ids=await Seed(db);

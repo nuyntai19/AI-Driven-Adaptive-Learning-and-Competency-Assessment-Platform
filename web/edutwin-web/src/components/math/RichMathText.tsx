@@ -207,7 +207,13 @@ export const RichMathText: React.FC<RichMathTextProps> = ({
           }
 
           // Plain text token with natural spaces
-          return <React.Fragment key={index}>{displayMathText(part.raw)}</React.Fragment>;
+          // Legacy AI feedback may mix delimited formulas with bare LaTeX.
+          // Text tokens contain no complete delimiters, so this terminates in
+          // the plain-math tokenizer without changing the stored response.
+          if (!/\\[a-zA-Z]+/.test(part.raw)) {
+            return <React.Fragment key={index}>{displayMathText(part.raw)}</React.Fragment>;
+          }
+          return <React.Fragment key={index}>{part.raw.match(/^\s*/)?.[0]}<RichMathText text={part.raw} />{part.raw.trim() ? part.raw.match(/\s*$/)?.[0] : ""}</React.Fragment>;
         })}
       </>
     );

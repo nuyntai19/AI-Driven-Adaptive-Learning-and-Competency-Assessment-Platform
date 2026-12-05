@@ -93,7 +93,19 @@ async function run() {
     const click = async selector => { await evaluate('document.querySelector('+JSON.stringify(selector)+').click()'); await delay(100); };
     const fill = async (selector,value) => { await evaluate('(() => { const e=document.querySelector('+JSON.stringify(selector)+'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,'+JSON.stringify(value)+'); e.dispatchEvent(new Event("input",{bubbles:true})); })()'); await delay(100); };
     const close = async () => { await evaluate('Array.from(document.querySelectorAll("[role=dialog] button")).find(b=>b.textContent.trim()==="Hủy").click()');await delay(100); };
-    await waitFor("!!document.querySelector('#btn-open-edit-subject-math')");await click('#btn-open-edit-subject-math');
+    await waitFor("!!document.querySelector('#btn-open-edit-subject-math')");
+    const filter = async status => evaluate(`(()=>{const el=document.querySelector('#subject-status-filter');el.value=${JSON.stringify(status)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    for (const [status, hidden, name] of [['active','physics','Vật lý'],['inactive','math','Toán']]) {
+      await filter(status);
+      await waitFor(`!document.querySelector('#btn-open-edit-subject-${hidden}')`);
+      await click('#btn-open-create-subject');
+      await fill('#input-create-subject-name',name);
+      await click('#btn-submit-create-subject');
+      await waitFor(`document.body.innerText.includes('Đã có môn học tên') && document.querySelector('[role=dialog]').innerText.includes(${JSON.stringify(name)})`);
+      await close();
+    }
+    console.log('PASS duplicate name warning in both status filters');
+    await filter('all');await waitFor("!!document.querySelector('#btn-open-edit-subject-math')");await click('#btn-open-edit-subject-math');
     await waitFor("!!document.querySelector('#checkbox-edit-subject-active')");
     assert.equal(await evaluate("document.querySelector('#checkbox-edit-subject-active').disabled"),true);
     assert.match(await evaluate("document.querySelector('#subject-deactivation-notice').textContent"),/Toán.*4 lớp/);

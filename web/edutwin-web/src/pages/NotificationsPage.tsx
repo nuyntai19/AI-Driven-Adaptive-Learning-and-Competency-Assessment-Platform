@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { notificationsApi } from "../api/notificationsApi";
 import { useAuthStore } from "../stores/authStore";
@@ -93,12 +93,15 @@ function ReceivedInbox() {
   };
   useEffect(() => {
     if (dateRangeError(notificationDateInput(filters.from), notificationDateInput(filters.until))) return;
+    const next = { ...filters, search: filters.search?.trim() || undefined };
+    // Mounting (or re-entering an equivalent filter) is not a filter change.
+    if (hashKey([next]) === hashKey([requestFilters])) return;
     const timeout = setTimeout(() => {
-      setRequestFilters({ ...filters, search: filters.search?.trim() || undefined });
+      setRequestFilters(next);
       setPage(1);
     }, 250);
     return () => clearTimeout(timeout);
-  }, [filters]);
+  }, [filters, requestFilters]);
   const list = useQuery({ queryKey: [...key, "list", page, unreadOnly, requestFilters], queryFn: ({ signal }) => notificationsApi.list(page, 20, unreadOnly, signal, requestFilters), enabled: access.read, retry: false });
   const detail = useQuery({ queryKey: [...key, "detail", id], queryFn: ({ signal }) => notificationsApi.detail(id!, signal), enabled: access.read && !!id, retry: false });
   const lastPage = list.data?.meta.totalPages;

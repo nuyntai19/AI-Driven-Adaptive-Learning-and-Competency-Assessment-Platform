@@ -11,6 +11,14 @@ import type { AttemptFeedbackAnalysisDto } from "../src/types/learning.ts";
 
 const domain = "D=\\mathbb{R}\\setminus\\{2\\}";
 
+test("only shorthand set differences change; balanced sets and nested fractions survive", () => {
+  const mixed = "\\{1,2\\} \\cup R\\{\\frac{1}{2}}";
+  const expected = "\\{1,2\\} \\cup R \\ {\\frac{1}{2}}";
+  assert.equal(serializeAnswerEditorValue(mixed, "MathEquivalent"), expected);
+  assert.equal(serializeAnswerEditorValue(expected, "MathEquivalent"), expected);
+  assert.equal(serializeAnswerEditorValue(mixed, "TextExact"), mixed);
+});
+
 test("assignment fallback uses equal normalized weights, fixed total of ten, and includes unanswered questions", () => {
   assert.deepEqual(fallbackAssignmentGrade([{ score: 50, maxScore: 100 }, { score: 20, maxScore: 20 }]), { awardedScore: 7.5, maxScore: 10 });
   assert.deepEqual(fallbackAssignmentGrade([{ score: 100, maxScore: 100 }, { score: null, maxScore: 20 }]), { awardedScore: 5, maxScore: 10 });

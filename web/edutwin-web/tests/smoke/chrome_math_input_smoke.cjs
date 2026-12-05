@@ -100,7 +100,10 @@ async function run() {
       const rect = await evaluate(`(() => {
         const element = document.querySelector(${JSON.stringify(selector)});
         if (!element) throw new Error('Missing UI element');
-        const r = element.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        const r = element.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+        const hit = document.elementFromPoint(x,y);
+        if (!element.contains(hit)) throw new Error('Click on '+element.tagName+'#'+element.id+' intercepted by '+hit?.outerHTML.slice(0,160));
+        return {x,y};
       })()`);
       await page('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...rect });
       await page('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...rect });
@@ -175,13 +178,16 @@ async function run() {
     await type('89');
     await verify('\\sqrt{89}', 'real virtual keyboard radical + native typing');
 
+    // The virtual keyboard overlays the fixture toolbar on small viewports.
+    // End the keyboard scenario before exercising the independent text-mode controls.
+    await evaluate('window.mathVirtualKeyboard.hide(); true');
+    for (let i=0; i<40 && await evaluate('window.mathVirtualKeyboard.visible'); i++) await delay(50);
+    assert.equal(await evaluate('window.mathVirtualKeyboard.visible'), false);
     await click('#clear');
-    const textButtons = await evaluate(`Array.from(document.querySelectorAll('button')).map(b => ({text: b.textContent, id:b.id}))`);
-    assert(textButtons.some((button) => button.text.includes('Bàn phím')), 'Text mode toggle must exist.');
-    // Use a native mouse click on the real component's text-mode toggle.
-    const textRect = await evaluate(`(() => { const b=Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Bàn phím')); const r=b.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
-    await page('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...textRect });
-    await page('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...textRect });
+    await verify('', 'clear before switching mode');
+    const textMode = 'button[title="Nhập chữ, khoảng trắng và ký tự bàn phím"]';
+    await click(textMode);
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(textMode)}).getAttribute('aria-pressed')`),'true');
     await click('math-field');
     await page('Input.insertText', { text: 'Mã #1 x + y' });
     await delay(100);

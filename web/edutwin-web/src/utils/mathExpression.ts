@@ -145,7 +145,15 @@ const WORD_STOPPER = `(?=[.,:;!?]?(?:\\s+${VIETNAMESE_OR_PROSE_WORD}|\\s*$|[.,:;
 
 const MATH_LHS_SINGLE_TOKEN = "(?:[-+]?[0-9]+(?:/[0-9]+)?|[a-zA-Z]'(?:\\(x\\))?|[a-zA-Z](?:\\([a-zA-Z0-9, ]+\\))?|[a-zA-Z0-9]+(?:\\^[0-9a-zA-Z()\\-+*/^ ]+)?|\\([0-9a-zA-Z/+\\- ]+\\)(?:\\^[0-9a-zA-Z()\\-+*/^ ]+)?|(?:log_[a-zA-Z0-9]+|ln|sin|cos|tan|cot)\\([^)]+\\)|e\\^[0-9a-zA-Z()\\-+*/^ ]+)";
 
+// Conservative legacy-LaTeX recognition: balanced groups (including nested
+// fractions), single-letter variables and operators, never arbitrary prose.
+const LATEX_GROUP = String.raw`\{(?:[^{}\n]|\{(?:[^{}\n]|\{[^{}\n]*\})*\})*\}`;
+const LATEX_COMMAND = String.raw`\\(?:mathbb|mathbf|mathrm|frac|sqrt|setminus|neq|ne|leq|geq|in|notin|cup|cap|left|right|infty|pi)\b(?:${LATEX_GROUP})*`;
+const LATEX_ATOM = String.raw`(?:${LATEX_COMMAND}|\\[{}]|${LATEX_GROUP}|[A-Za-z](?![A-Za-zÀ-ỹ])|\d+(?:\.\d+)?|[=+*/^_<>()[\]-])`;
+const LEGACY_LATEX = new RegExp(String.raw`(?<![A-Za-zÀ-ỹ\\])(?:[A-Za-z](?![A-Za-zÀ-ỹ])\s*(?:[=+\-]\s*(?:\d+\s*)?)?)?${LATEX_COMMAND}(?:\s*${LATEX_ATOM})*`);
+
 export const MATH_PATTERNS = [
+  LEGACY_LATEX,
   /(?:D\s*=\s*)?R\s*\\\s*\{[^}]+\}/,
   /[[()]\s*[-+]?(?:\d+|vô cùng|\+vô cùng|-vô cùng|\\infty|\+\\infty|-\\infty)\s*[;,]\s*[-+]?(?:\d+|vô cùng|\+vô cùng|-vô cùng|\\infty|\+\\infty|-\\infty)\s*[\])]/,
   /(?:[A-Z]\s*)?\(\s*[-+]?\d+(?:\.\d+)?\s*,\s*[-+]?\d+(?:\.\d+)?\s*\)/,

@@ -213,7 +213,7 @@ public class ShortAnswerGrader : IQuestionGrader
     private static string? ConcludingSegment(string answer)
     {
         var eq = answer.LastIndexOf('=');
-        if (eq < 0 || eq == answer.Length - 1) return null;
+        if (eq <= 0 || eq == answer.Length - 1 || "!<>≠=".Contains(answer[..eq].TrimEnd().LastOrDefault())) return null;
         var segment = answer[(eq + 1)..].Trim();
         return segment.Length == 0 ? null : segment;
     }
@@ -221,18 +221,21 @@ public class ShortAnswerGrader : IQuestionGrader
     /// <summary>
     /// Students often state the answer at the end of a sentence instead of on its own:
     /// "Áp dụng Newton-Leibniz: 1^3 - 0^3 = 1" or "CV stands for Curriculum Vitae".
-    /// The concluding segment (after the final '=') or a trailing occurrence of the
-    /// reference answer counts, but only at a word boundary: a wrong value glued to the
-    /// reference ("2e^(x^2) + C" for "e^(x^2) + C", "14" for "4") must stay wrong.
+    /// Compare the entire conclusion, never an arbitrary suffix of a sentence or expression.
     /// </summary>
     private static bool ConcludesWithAnswer(string student, string correct)
     {
         if (student.Length <= correct.Length) return false;
         var segment = ConcludingSegment(student);
         if (segment != null && string.Equals(WithoutTrailingPunctuation(segment), correct, StringComparison.OrdinalIgnoreCase)) return true;
-        return student.EndsWith(correct, StringComparison.OrdinalIgnoreCase)
-            && !char.IsLetterOrDigit(student[student.Length - correct.Length - 1]);
+        if (!student.EndsWith(correct, StringComparison.OrdinalIgnoreCase)) return false;
+        var prefix = student[..^correct.Length];
+        return AnswerIntroduction.IsMatch(prefix);
     }
+
+    private static readonly System.Text.RegularExpressions.Regex AnswerIntroduction = new(
+        @"^(?:(?:đáp án|nghiệm|kết quả)(?: là\s+|\s*:\s*)|(?:the answer|answer)(?: is\s+|\s*:\s*)|[a-z0-9]+ stands for\s+)\z",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static string WithoutTrailingPunctuation(string value)
     {

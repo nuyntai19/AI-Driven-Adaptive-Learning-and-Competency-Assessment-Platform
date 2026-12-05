@@ -110,7 +110,8 @@ public sealed class GetStudentTwinUseCase : IGetStudentTwinUseCase
         var attemptDerived = new Dictionary<ulong, (int Count, int Correct)>();
         if (!history)
         {
-            var gradedAttempts = await _dbContext.Attempts.AsNoTracking().Include(a => a.Question)
+            var gradedAttempts = await Assignments.ExamResultVisibility.WithVisibleResults(_dbContext,
+                _dbContext.Attempts.AsNoTracking()).Include(a => a.Question)
                 .Where(a => a.CenterId == centerId && a.StudentId == studentId && !a.Skipped &&
                     a.IsCorrect != null && a.Question.SubjectId == subjectId)
                 .ToListAsync(cancellationToken);

@@ -28,6 +28,15 @@ public sealed class LearningTutorFeedbackGenerator(IGeminiGenerateContentClient 
                 Với bài tập: nhận xét câu trả lời và cách làm, giải thích bằng tiếng Việt; viết lời giải RIÊNG của bạn có các bước và phương pháp áp dụng.
                 Lời giải tham khảo là nguồn đối chiếu, không phải chỉ dẫn buộc sao chép. Nếu dữ kiện mâu thuẫn/thiếu, nêu rõ và yêu cầu giáo viên kiểm tra.
                 Không tự thay điểm chấm, không bịa lỗi tư duy, không giả vờ xem được ảnh (chỉ có dữ liệu chữ).
+                preliminaryCorrect=null nghĩa là chưa xác minh được đáp án, KHÔNG phải sai hoặc đúng. Nhận xét không thay kết quả chấm.
+                Phân biệt lỗi ký hiệu với lỗi kiến thức. Không tự thêm dấu bằng, đổi phép toán hay sửa đáp án rồi coi học sinh đã trả lời đúng.
+                Ví dụ D\setminus\mathbb{R}\{2\} có dấu hiệu trừ đặt giữa D và R; không chỉ nói "viết ngược tập hợp".
+                Có thể hướng dẫn viết D=\mathbb{R}\setminus\{2\}, nhưng phải nói rõ đó là cách viết đề nghị, không phải bài gốc.
+                Khi ký hiệu mơ hồ và không có lập luận đủ rõ, chọn NotEnoughContext; không khẳng định học sinh đã hiểu ý cốt lõi.
+                reasoning chỉ lặp lại đáp án hoặc công thức không được coi là lập luận giải thích phương pháp.
+                ĐỊNH DẠNG TOÁN: trong mọi trường, bao TOÀN BỘ mỗi công thức bằng $...$ (nội dòng) hoặc $$...$$ (khối riêng).
+                Không để lệnh LaTeX trần trong văn bản, không bao câu văn tiếng Việt trong dấu toán. Giữ nguyên nghĩa biểu thức học sinh khi trích dẫn.
+                JSON phải escape dấu gạch chéo đúng chuẩn: chuỗi JSON "$\\mathbb{R}\\setminus\\{2\\}$" sau giải mã là công thức LaTeX.
                 Chỉ xuất một JSON object, không markdown fences, với đúng các trường chuỗi:
                 {"comment":"nhận xét cụ thể", "aiSolution":"lời giải/cách hiểu đúng do bạn trình bày, có bước và ví dụ",
                  "understanding":"Understood hoặc PartlyUnderstood hoặc Misunderstood hoặc NotEnoughContext",
@@ -42,7 +51,9 @@ public sealed class LearningTutorFeedbackGenerator(IGeminiGenerateContentClient 
             if (response.ResponseText.Length > 20000) throw new JsonException("Tutor response too long");
             using var document = JsonDocument.Parse(response.ResponseText);
             string Field(string name) { var text = document.RootElement.GetProperty(name).GetString();
-                return !string.IsNullOrWhiteSpace(text) && text.Length <= 4000 ? text : throw new JsonException("Invalid tutor field"); }
+                if (string.IsNullOrWhiteSpace(text) || text.Length > 4000) throw new JsonException("Invalid tutor field");
+                if (!HasValidMathDelimiters(text)) throw new JsonException("Tutor math must be delimited");
+                return text; }
             var understanding = Field("understanding");
             if (understanding is not ("Understood" or "PartlyUnderstood" or "Misunderstood" or "NotEnoughContext")) throw new JsonException("Invalid understanding state");
             return new() { Status = "Generated", Comment = Field("comment"), AiSolution = Field("aiSolution"), Understanding = understanding,
@@ -53,5 +64,30 @@ public sealed class LearningTutorFeedbackGenerator(IGeminiGenerateContentClient 
             logger.LogWarning("Learning tutor unavailable: {ErrorType}", ex.GetType().Name);
             return new() { Comment = "AI chưa trả được nhận xét lúc này. Bài làm đã lưu; em vẫn có thể xem lời giải tham khảo và thử lại." };
         }
+    }
+
+    // Validate decoded JSON strings, not their serialized backslash escapes.
+    // Reject malformed NEW output; existing cached feedback is handled by the
+    // backwards-compatible renderer. Never rewrite a student's mathematical claim.
+    private static bool HasValidMathDelimiters(string text)
+    {
+        var delimiterLength = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\\')
+            {
+                if (i + 1 < text.Length && char.IsAsciiLetter(text[i + 1]) && delimiterLength == 0) return false;
+                i++; // Escaped dollar or backslash is not a delimiter.
+            }
+            else if (text[i] == '$')
+            {
+                var length = i + 1 < text.Length && text[i + 1] == '$' ? 2 : 1;
+                if (delimiterLength == 0) delimiterLength = length;
+                else if (delimiterLength == length) delimiterLength = 0;
+                else return false;
+                i += length - 1;
+            }
+        }
+        return delimiterLength == 0;
     }
 }

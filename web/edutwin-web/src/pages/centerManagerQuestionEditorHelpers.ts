@@ -588,15 +588,25 @@ export function hydrateAnswerEditorValue(
  * Teachers naturally write set difference without spaces ("R\{2}"), where "\{" reads
  * as an escaped brace and the closing "}" is left unmatched — KaTeX rejects it with a
  * cryptic parser error, and the bounded backend parser expects the spaced canonical
- * form ("D = R \ {2}") anyway. When escaped opening braces outnumber escaped closing
- * ones, the writer meant set difference, so rewrite "\{" to the canonical " \ {".
+ * form ("D = R \ {2}") anyway. Rewrite only individually paired shorthand delimiters.
  * Balanced "\{...\}" set literals are left untouched.
  */
 export function normalizeSetDifferenceShorthand(latex: string): string {
-  const opens = (latex.match(/\\\{/g) ?? []).length;
-  const closes = (latex.match(/\\\}/g) ?? []).length;
-  if (opens <= closes) return latex;
-  return latex.replace(/\\\{/g, " \\ {");
+  // Only an escaped opener closed by a *plain* brace is shorthand.
+  // Track TeX grouping as well, e.g. R\{\frac{1}{2}}.
+  const stack: { index: number; escaped: boolean }[] = [];
+  const shorthand = new Set<number>();
+  for (let i = 0; i < latex.length; i++) {
+    const index = i;
+    const escaped = latex[i] === "\\";
+    if (escaped) i++;
+    if (latex[i] === "{") stack.push({ index, escaped });
+    else if (latex[i] === "}") {
+      const open = stack.pop();
+      if (open?.escaped && !escaped) shorthand.add(open.index);
+    }
+  }
+  return latex.replace(/\\\{/g, (token, index: number) => shorthand.has(index) ? " \\ {" : token);
 }
 
 /**

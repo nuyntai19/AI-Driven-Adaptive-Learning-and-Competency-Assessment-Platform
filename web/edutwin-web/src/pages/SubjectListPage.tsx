@@ -91,12 +91,12 @@ const CenterManagerSubjectListView: React.FC = () => {
     error: listError,
     refetch,
   } = useQuery({
-    queryKey: ["subjects", "list", statusFilter],
-    queryFn: () => organizationApi.listSubjects(isActiveParam),
+    queryKey: ["subjects", "list", "all"],
+    queryFn: () => organizationApi.listSubjects(),
   });
 
   const subjects = useMemo(() => {
-    const list = subjectsData?.data ?? [];
+    const list = (subjectsData?.data ?? []).filter(s => isActiveParam === undefined || s.isActive === isActiveParam);
     if (!searchTerm.trim()) return list;
     const term = searchTerm.trim().toLowerCase();
     return list.filter(
@@ -105,7 +105,7 @@ const CenterManagerSubjectListView: React.FC = () => {
         s.subjectName.toLowerCase().includes(term) ||
         (s.description && s.description.toLowerCase().includes(term))
     );
-  }, [subjectsData?.data, searchTerm]);
+  }, [subjectsData?.data, searchTerm, isActiveParam]);
 
   const invalidateAllSubjectQueries = async () => {
     await Promise.all([
@@ -250,7 +250,11 @@ const CenterManagerSubjectListView: React.FC = () => {
     // M26: the subject code is auto-generated from the name, so a duplicate name
     // silently creates a second subject with a suffixed code (MATH-2). Warn first;
     // creating anyway stays possible through the explicit confirm in the form.
-    const duplicate = (subjectsData?.data ?? []).find(
+    if (!subjectsData || isError) {
+      setCreateError("Chưa tải được danh sách môn để kiểm tra tên trùng. Vui lòng tải lại trước khi tạo.");
+      return;
+    }
+    const duplicate = subjectsData.data.find(
       (s) => s.subjectName.trim().toLowerCase() === trimmedName.toLowerCase()
     );
     if (duplicate) {
@@ -911,12 +915,12 @@ const LegacySubjectListPage: React.FC = () => {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["subjects", "list", statusFilter],
-    queryFn: () => organizationApi.listSubjects(isActiveParam),
+    queryKey: ["subjects", "list", "all"],
+    queryFn: () => organizationApi.listSubjects(),
   });
 
   const subjects = useMemo(() => {
-    const list = subjectsData?.data ?? [];
+    const list = (subjectsData?.data ?? []).filter(s => isActiveParam === undefined || s.isActive === isActiveParam);
     if (!searchTerm.trim()) return list;
     const term = searchTerm.trim().toLowerCase();
     return list.filter(
@@ -925,7 +929,7 @@ const LegacySubjectListPage: React.FC = () => {
         s.subjectName.toLowerCase().includes(term) ||
         (s.description && s.description.toLowerCase().includes(term))
     );
-  }, [subjectsData?.data, searchTerm]);
+  }, [subjectsData?.data, searchTerm, isActiveParam]);
 
   const invalidateAllSubjectQueries = async () => {
     await Promise.all([
@@ -1061,7 +1065,11 @@ const LegacySubjectListPage: React.FC = () => {
     // M26: the subject code is auto-generated from the name, so a duplicate name
     // silently creates a second subject with a suffixed code (MATH-2). Warn first;
     // creating anyway stays possible through the explicit confirm in the form.
-    const duplicate = (subjectsData?.data ?? []).find(
+    if (!subjectsData || isError) {
+      setCreateError("Chưa tải được danh sách môn để kiểm tra tên trùng. Vui lòng tải lại trước khi tạo.");
+      return;
+    }
+    const duplicate = subjectsData.data.find(
       (s) => s.subjectName.trim().toLowerCase() === trimmedName.toLowerCase()
     );
     if (duplicate) {
