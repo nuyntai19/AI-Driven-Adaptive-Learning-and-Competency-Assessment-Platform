@@ -307,6 +307,7 @@ public sealed class AIAnalysisJobProcessor : IAIAnalysisJobProcessor
                     providerRequest = request with { ResponseRepairRule = repairRule };
                 }
                 var providerStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                using var usageCenter = EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(centerId);
                 try
                 {
                     response = _aiService is IPartitionedAIService partitioned && initialAttempt.AssignmentId.HasValue

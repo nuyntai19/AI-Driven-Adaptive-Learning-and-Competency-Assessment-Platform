@@ -11,6 +11,18 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 
 public sealed class ReasoningMicroBatchTests
 {
+    [Fact]
+    public async Task UsageAttributionFollowsBatchPartitionNotTheDispatchingCaller()
+    {
+        var executor = new FakeExecutor(); using var batcher = Create(executor);
+        var a = Partition(); var b = a with { CenterId = Guid.NewGuid() };
+        using (EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(Guid.NewGuid()))
+            await Task.WhenAll(batcher.AnalyzeAsync(Request(a), default, a), batcher.AnalyzeAsync(Request(b), default, b));
+        Assert.Contains(a.CenterId, executor.Centers);
+        Assert.Contains(b.CenterId, executor.Centers);
+        Assert.Equal(2, executor.Centers.Count);
+        Assert.Null(EduTwin.BLL.Platform.Operations.AiUsageCenter.Current);
+    }
     [Theory]
     [InlineData(50, 3, 17)]
     [InlineData(100, 5, 20)]
@@ -288,9 +300,11 @@ public sealed class ReasoningMicroBatchTests
         public string ModelName => "fake-model";
         public string? FailAnswer { get; init; }
         public ConcurrentBag<ReasoningBatchItem[]> Groups { get; } = [];
+        public ConcurrentBag<Guid?> Centers { get; } = [];
         public Task<IReadOnlyDictionary<string, ReasoningBatchResult>> ExecuteAsync(IReadOnlyList<ReasoningBatchItem> items, CancellationToken token)
         {
             Groups.Add(items.ToArray());
+            Centers.Add(EduTwin.BLL.Platform.Operations.AiUsageCenter.Current);
             return Task.FromResult<IReadOnlyDictionary<string, ReasoningBatchResult>>(items.ToDictionary(i => i.ItemId, i =>
                 i.Request.StudentSubmission.FinalAnswer == FailAnswer
                     ? new ReasoningBatchResult(null, new InvalidOperationException("synthetic invalid item"))

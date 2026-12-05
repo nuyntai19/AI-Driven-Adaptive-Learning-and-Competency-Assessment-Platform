@@ -1,0 +1,15 @@
+.ai-report-overlay{position:fixed;inset:0;z-index:100;background:#0f172a99;display:flex;align-items:center;justify-content:center;padding:24px}
+.ai-report-dialog{background:white;color:#0f172a;max-width:1250px;width:100%;max-height:92vh;overflow:auto;border-radius:16px;box-shadow:0 20px 50px #0003}
+.ai-report-controls{padding:20px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #cbd5e1;background:#f8fafc}
+.ai-report-controls h2{font-size:20px;font-weight:700;flex:1}.ai-report-controls p{width:100%;font-size:13px;color:#475569}
+.ai-report-controls label{display:flex;align-items:center;gap:8px;font-size:14px}.ai-report-controls select,.ai-report-controls button{padding:10px 14px;border:1px solid #94a3b8;border-radius:8px;background:white;color:#0f172a}.ai-report-controls button:disabled{opacity:.5}
+.ai-report-paper{padding:28px;font:14px/1.55 Arial,sans-serif;background:white;color:#0f172a}.ai-report-paper h1{font-size:23px;font-weight:700;margin-bottom:16px}.ai-report-paper h2{font-size:17px;font-weight:700;margin:22px 0 10px}.ai-report-paper p{margin:7px 0;overflow-wrap:anywhere}.ai-report-paper ul{padding-left:20px;list-style:disc}.ai-report-paper li{margin:5px 0}.ai-report-table-wrap{overflow-x:auto}.ai-report-paper table{border-collapse:collapse;width:100%;font-size:12px}.ai-report-paper th,.ai-report-paper td{border:1px solid #cbd5e1;padding:8px;vertical-align:top;overflow-wrap:anywhere}.ai-report-paper th{background:#e2e8f0;text-align:left}
+@media(max-width:700px){.ai-report-overlay{padding:8px}.ai-report-paper{padding:16px}.ai-report-paper table{min-width:750px}.ai-report-controls label{flex-wrap:wrap}}
+@media print{
+ @page{size:A4 landscape;margin:12mm}
+ body:has([data-ai-usage-report]){overflow:visible!important;background:white!important}
+ body:has([data-ai-usage-report]) > :not(.ai-report-overlay){display:none!important}
+ .ai-report-overlay{position:static!important;display:block!important;padding:0!important;background:white!important}
+ .ai-report-dialog{max-width:none!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;border-radius:0!important}
+ .ai-report-controls{display:none!important}.ai-report-paper{padding:0!important;font-size:10pt}.ai-report-paper table{min-width:0!important;table-layout:fixed;font-size:8.5pt}.ai-report-table-wrap{overflow:visible!important}.ai-report-paper thead{display:table-header-group}.ai-report-paper tr{break-inside:avoid}.ai-report-paper h2{break-after:avoid}.ai-report-paper th,.ai-report-paper td{padding:6px}
+}

@@ -7,6 +7,7 @@ using EduTwin.Contracts.IdentityAndTenancy;
 using EduTwin.Contracts.Platform;
 using EduTwin.DAL.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace EduTwin.BLL.Platform.Operations;
 
@@ -18,7 +19,8 @@ public interface IPlatformOperationsService
 }
 
 public sealed class PlatformOperationsService(EduTwinDbContext db, ITenantContext tenant,
-    OperationalTelemetry telemetry, OperationsQueryCache cache, TimeProvider clock) : IPlatformOperationsService
+    OperationalTelemetry telemetry, OperationsQueryCache cache, TimeProvider clock,
+    IOptions<PlatformOperationsOptions>? options = null) : IPlatformOperationsService
 {
     private bool Allowed => tenant.IsResolved && tenant.Role == nameof(UserRole.PlatformAdmin) && tenant.UserId is not null && tenant.UserId != Guid.Empty &&
         tenant.CenterId == AuthorizationBootstrapper.ReservedPlatformCenterId && db.CurrentTenantId == tenant.CenterId;
@@ -62,7 +64,7 @@ public sealed class PlatformOperationsService(EduTwinDbContext db, ITenantContex
             var until = clock.GetUtcNow().UtcDateTime; var from = until.AddDays(-days);
             var start = await db.PlatformAiCalls.AsNoTracking().Select(x => (DateTime?)x.StartedAt).MinAsync(ct);
             var groups = await db.PlatformAiCalls.AsNoTracking().Where(x => x.StartedAt >= from && x.StartedAt <= until)
-                .GroupBy(x => new { Day = x.StartedAt.Date, x.Provider, x.Model, x.Stage })
+                .GroupBy(x => new { Day = x.StartedAt.Date, x.Provider, x.Model, x.Stage, x.CenterId })
                 .OrderBy(g => g.Key.Day)
                 .Select(g => new AiUsageGroup(g.Key.Day, g.Key.Provider, g.Key.Model, g.Key.Stage, g.Count(), g.Count(x => x.Outcome != "success"),
                     g.Count(x => x.TotalTokens != null), g.Count(x => x.InputTokens != null) == 0 ? null : g.Sum(x => x.InputTokens),
@@ -70,10 +72,12 @@ public sealed class PlatformOperationsService(EduTwinDbContext db, ITenantContex
                     g.Count(x => x.ThinkingTokens != null) == 0 ? null : g.Sum(x => x.ThinkingTokens),
                     g.Count(x => x.CachedTokens != null) == 0 ? null : g.Sum(x => x.CachedTokens),
                     g.Count(x => x.TotalTokens != null) == 0 ? null : g.Sum(x => x.TotalTokens), g.Count(x => x.EstimatedUsd != null),
-                    g.Count(x => x.EstimatedUsd != null) == 0 ? null : g.Sum(x => x.EstimatedUsd), g.Average(x => (double)x.DurationMs)))
+                    g.Count(x => x.EstimatedUsd != null) == 0 ? null : g.Sum(x => x.EstimatedUsd), g.Average(x => (double)x.DurationMs), g.Key.CenterId))
                 .ToArrayAsync(ct);
             var beat = telemetry.Snapshot();
-            return new PlatformAiUsageData(from, until, start, beat.DroppedCalls, beat.ProcessStartedAt, groups);
+            var centers = await db.Centers.AsNoTracking().Where(x => !x.IsDeleted)
+                .OrderBy(x => x.CenterName).Select(x => new OpsCenter(x.CenterId, x.CenterName)).ToArrayAsync(ct);
+            return new PlatformAiUsageData(from, until, start, beat.DroppedCalls, beat.ProcessStartedAt, groups, centers);
         }, ct);
         return PlatformResult<PlatformAiUsageData>.Success(data);
     }
@@ -83,7 +87,8 @@ public sealed class PlatformOperationsService(EduTwinDbContext db, ITenantContex
         if (!Allowed) return PlatformResult<PlatformStorageData>.Failure(ErrorCodes.ForbiddenResource);
         var snapshot = await db.PlatformOpsSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.SnapshotKey == "storage", ct);
         var data = snapshot is null ? new(null, [], null, null, new BackupObservation()) : JsonSerializer.Deserialize<PlatformStorageData>(snapshot.Payload);
-        return PlatformResult<PlatformStorageData>.Success(data ?? new(null, [], null, null, new BackupObservation()));
+        data ??= new(null, [], null, null, new BackupObservation());
+        return PlatformResult<PlatformStorageData>.Success(data with { BackupMaxAgeHours = Math.Max(1, options?.Value.BackupMaxAgeHours ?? 48) });
     }
 
     public static string? SafeError(string? code) => code is null ? null : code is

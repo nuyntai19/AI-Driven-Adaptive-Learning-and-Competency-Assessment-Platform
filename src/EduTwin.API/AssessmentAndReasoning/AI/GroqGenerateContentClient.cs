@@ -53,7 +53,7 @@ public sealed class GroqGenerateContentClient(IHttpClientFactory clients, IOptio
                 model, messages = new[] { new { role = "user", content } }, temperature = 0,
                 max_completion_tokens = outputBudget, response_format = new { type = "json_object" }
             });
-            invocation = new() { CallId = Guid.NewGuid(), StartedAt = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime,
+            invocation = new() { CallId = Guid.NewGuid(), CenterId = AiUsageCenter.Current, StartedAt = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime,
                 Provider = "Groq", Model = model, PoolAlias = "pool-1", Stage = AiUsageStage.Current };
             invocationStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             using var response = await clients.CreateClient("GroqGrading").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);

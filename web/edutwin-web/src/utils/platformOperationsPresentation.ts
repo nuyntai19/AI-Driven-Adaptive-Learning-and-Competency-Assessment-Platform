@@ -1,7 +1,18 @@
-import type { AiUsageGroup } from '../types/platformOperations.ts';
+import type { AiUsageGroup, BackupObservation, OpsCenter } from '../types/platformOperations.ts';
+
+export function filterUsage(groups: AiUsageGroup[], center: string, provider: string) {
+  return groups.filter(g => (!provider || g.provider === provider) &&
+    (!center || (center === 'unknown' ? !g.centerId : g.centerId === center)));
+}
+export function compareUsageCenters(groups: AiUsageGroup[], centers: OpsCenter[]) {
+  const ids = [...new Set([...centers.map(c => c.centerId), ...groups.map(g => g.centerId ?? 'unknown')])];
+  return ids.map(id => ({ id, name: id === 'unknown' ? 'Chưa xác định trung tâm'
+    : centers.find(c => c.centerId === id)?.centerName ?? 'Trung tâm không còn trong danh mục',
+    ...usageSummary(groups.filter(g => (g.centerId ?? 'unknown') === id)) }));
+}
 
 export const jobLabels: Record<string, string> = { Pending: 'Đang chờ', Processing: 'Đang xử lý', Completed: 'Hoàn thành', FallbackCompleted: 'Hoàn thành bằng dự phòng', FailedTerminal: 'Lỗi kết thúc' };
-export const stageLabels: Record<string, string> = { visual: 'Đọc ảnh độc lập', grading: 'Phân tích / chấm AI', learning_path: 'Diễn đạt lộ trình', other: 'Lượt gọi khác' };
+export const stageLabels: Record<string, string> = { visual: 'Đọc ảnh độc lập', grading: 'Phân tích / chấm AI', learning_path: 'Trợ giảng & hỗ trợ lộ trình', other: 'Lượt gọi khác' };
 export const alertLabels: Record<string, string> = { queue_backlog: 'Hàng đợi vượt ngưỡng', terminal_failures: 'Lỗi kết thúc tăng', worker_stale: 'Worker thiếu tín hiệu', volume_low: 'Volume API ít chỗ trống', backup_stale: 'Sao lưu lỗi hoặc quá cũ' };
 export function utcDate(value: string): Date { return new Date(/[zZ]$|[+-]\d{2}:\d{2}$/.test(value) ? value : value + 'Z'); }
 export function opsTime(value: string | null | undefined): string { return value ? utcDate(value).toLocaleString('vi-VN') : 'Chưa ghi nhận'; }
@@ -26,3 +37,23 @@ export function workerStatus(last: string | null, now = Date.now()): string {
   return now - utcDate(last).getTime() > 300_000 ? 'Tín hiệu đã cũ' : 'Đang hoạt động';
 }
 export function usdLabel(value: number | null): string { return value == null ? 'Chưa xác minh giá' : value.toLocaleString('vi-VN', {style: 'currency', currency: 'USD', maximumFractionDigits: 6}); }
+
+export function backupState(backup: BackupObservation, maxAgeHours = 48, now = Date.now()) {
+  const age = backup.lastSuccessAt ? now - utcDate(backup.lastSuccessAt).getTime() : null;
+  const stale = age != null && age > Math.max(1, maxAgeHours) * 3_600_000;
+  return { stale, label: backup.status === 'Failed' ? 'Lượt mới nhất bị lỗi' : stale ? 'Bản sao đã quá hạn'
+    : backup.status === 'Success' && age != null ? 'Có bản sao trong hạn' : 'Chưa đủ thông tin' };
+}
+
+export function usageCostCard(groups: AiUsageGroup[]) {
+  const total = usageSummary(groups);
+  if (total.pricedCalls > 0) return {
+    label: total.pricedCalls === total.calls ? 'Chi phí USD ước tính' : 'Chi phí phần đã có giá',
+    value: usdLabel(total.estimatedUsd),
+    note: `${total.pricedCalls}/${total.calls} lượt có đơn giá xác minh; không phải hóa đơn${total.pricedCalls < total.calls ? ', chưa phải tổng chi phí' : ''}`,
+  };
+  return { label: 'Token trung bình / lượt có báo cáo',
+    value: total.reportedCalls === 0 ? 'Chưa có' : Math.round(total.totalTokens! / total.reportedCalls).toLocaleString('vi-VN'),
+    note: `${total.reportedCalls}/${total.calls} lượt có metadata. Chưa quy đổi USD vì chưa cấu hình đơn giá xác minh.`,
+  };
+}

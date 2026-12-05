@@ -113,7 +113,7 @@ public sealed class GoogleGenAIGenerateContentClient : IGeminiGenerateContentCli
                 }
                 var client = _clients.GetOrAdd(keys[index], key => new Client(apiKey: key,
                     httpOptions: new HttpOptions { RetryOptions = new HttpRetryOptions { Attempts = 1 } }));
-                invocation = new() { CallId = Guid.NewGuid(), StartedAt = _clock.GetUtcNow().UtcDateTime, Provider = "Gemini", Model = model,
+                invocation = new() { CallId = Guid.NewGuid(), CenterId = AiUsageCenter.Current, StartedAt = _clock.GetUtcNow().UtcDateTime, Provider = "Gemini", Model = model,
                     PoolAlias = "pool-" + (pools.ToList().IndexOf(pool) + 1), Stage = AiUsageStage.Current };
                 invocationStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 var response = images.Count == 0

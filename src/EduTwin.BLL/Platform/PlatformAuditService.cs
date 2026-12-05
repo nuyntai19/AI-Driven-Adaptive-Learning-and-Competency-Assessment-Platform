@@ -115,6 +115,8 @@ public sealed class PlatformAuditService(
             baseQuery = baseQuery.Where(a =>
                 a.Reason.Contains(search) ||
                 a.TargetId.Contains(search) ||
+                a.TraceId.Contains(search) ||
+                (a.ActorUser != null && a.ActorUser.Username.Contains(search)) ||
                 (a.TargetCenter != null && (a.TargetCenter.CenterCode.Contains(search) || a.TargetCenter.CenterName.Contains(search))));
         }
 

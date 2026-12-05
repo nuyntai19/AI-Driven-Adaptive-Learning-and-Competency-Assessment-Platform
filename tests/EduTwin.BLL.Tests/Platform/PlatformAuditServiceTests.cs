@@ -19,6 +19,29 @@ namespace EduTwin.BLL.Tests.Platform;
 
 public sealed class PlatformAuditServiceTests
 {
+    [Theory]
+    [InlineData("platform.admin")]
+    [InlineData("trace-search-regression")]
+    public async Task ListAuditLogs_SearchFindsActorUsernameAndTraceWithoutExpandingScope(string search)
+    {
+        var (db, _, service) = CreateContext();
+        using (db)
+        {
+            db.Users.Add(new User { CenterId = PlatformCenterId, UserId = PlatformAdminUserId,
+                Username = "platform.admin", DisplayName = "Admin", PasswordHash = "test-only",
+                RoleName = UserRole.PlatformAdmin, Status = UserStatus.Active, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow });
+            db.AuthorizationAuditLogs.Add(new AuthorizationAuditLog { AuthorizationAuditId = 901, CenterId = PlatformCenterId,
+                ActorUserId = PlatformAdminUserId, ActionType = "CenterCreated", TargetType = "Center", TargetId = "center-a",
+                Reason = "Created", TraceId = "trace-search-regression", CreatedAt = DateTime.UtcNow });
+            db.AuthorizationAuditLogs.Add(new AuthorizationAuditLog { AuthorizationAuditId = 902, CenterId = Guid.NewGuid(),
+                ActorUserId = PlatformAdminUserId, ActionType = "RoleAssigned", TargetType = "Role", TargetId = "role-a",
+                Reason = search, TraceId = "tenant-private", CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            var result = await service.ListAuditLogsAsync(new PlatformAuditQuery { Search = search });
+            Assert.True(result.IsSuccess);
+            Assert.Equal("901", Assert.Single(result.Data!.Items).AuditId);
+        }
+    }
     private static readonly Guid PlatformCenterId = AuthorizationBootstrapper.ReservedPlatformCenterId;
     private static readonly Guid PlatformAdminUserId = Guid.NewGuid();
 

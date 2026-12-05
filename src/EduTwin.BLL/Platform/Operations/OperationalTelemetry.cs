@@ -48,6 +48,20 @@ public static class AiUsageStage
     private sealed class Restore(Action restore) : IDisposable { public void Dispose() => restore(); }
 }
 
+// Attribution only: never used as an authorization or tenant-query context.
+public static class AiUsageCenter
+{
+    private static readonly AsyncLocal<Guid?> CurrentCenter = new();
+    public static Guid? Current => CurrentCenter.Value;
+    public static IDisposable Begin(Guid? centerId)
+    {
+        var previous = CurrentCenter.Value;
+        CurrentCenter.Value = centerId is { } id && id != Guid.Empty ? id : null;
+        return new Restore(() => CurrentCenter.Value = previous);
+    }
+    private sealed class Restore(Action restore) : IDisposable { public void Dispose() => restore(); }
+}
+
 public interface IAiUsageRecorder { void Record(PlatformAiCall call); }
 
 // Bounded, non-blocking producer: telemetry must never hold up a provider result.

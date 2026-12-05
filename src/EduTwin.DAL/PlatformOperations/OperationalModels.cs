@@ -6,6 +6,7 @@ namespace EduTwin.DAL.PlatformOperations;
 public sealed class PlatformAiCall
 {
     public Guid CallId { get; set; }
+    public Guid? CenterId { get; set; }
     public DateTime StartedAt { get; set; }
     public string Provider { get; set; } = "";
     public string Model { get; set; } = "";

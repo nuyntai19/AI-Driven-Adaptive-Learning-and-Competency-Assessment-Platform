@@ -395,6 +395,7 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         var context = new LearningTutorContext(activity.ActivityType, topic, dto.Question?.Question?.QuestionText ?? ((dto.Content?.Description ?? "") + "\n" + payload),
             dto.LearningFeedback?.Explanation ?? payload, answer, dto.LearningFeedback == null ? null : activity.IssuedItems.FirstOrDefault()?.Attempt?.ReasoningText,
             dto.LearningFeedback?.IsCorrect);
+        using var usageCenter = EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(centerId);
         var result = await tutor.GenerateAsync(context, cancellationToken);
         if (result.Status != "Generated") return result;
         var serialized = JsonSerializer.Serialize(result, LearningPathV4Data.Json);

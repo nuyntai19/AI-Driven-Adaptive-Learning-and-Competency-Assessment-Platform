@@ -1,0 +1,328 @@
+ÔN VẤN ĐÁP EDUTWIN — TÁC NHÂN QUẢN TRỊ NỀN TẢNG
+Đối chiếu source code local ngày 05/12/2026, nhánh ui_update_v4
+
+CÁCH SỬ DỤNG
+Mỗi câu có phần “Trả lời” để có thể nói trực tiếp với thầy. Phần “Đào sâu” hoặc ví dụ dùng khi thầy hỏi tiếp. Các giá trị mặc định không đồng nghĩa cấu hình của mọi môi trường. Số liệu minh họa không phải cam kết hiệu năng hay hóa đơn thật.
+Tài liệu chỉ mô tả chức năng đang có; các đề xuất ở phần cuối được ghi rõ là hướng phát triển. Không chứa mật khẩu hoặc API key.
+
+PHẦN A. NẮM VAI TRÒ VÀ RANH GIỚI HỆ THỐNG
+
+01. Quản trị nền tảng làm gì? Em giới thiệu trong 30 giây.
+Trả lời: “Quản trị nền tảng quản lý vòng đời các trung tâm và tài khoản quản lý trung tâm, theo dõi hàng đợi AI, mức sử dụng AI, dung lượng và thông tin sao lưu. Các thao tác quản trị có nhật ký và kiểm tra quyền. Đây là tầng vận hành chung, không phải tài khoản để chấm bài hoặc xem tùy ý dữ liệu học tập riêng của từng trung tâm.”
+
+02. Khác Quản lý trung tâm ở đâu?
+Trả lời: Quản trị nền tảng quản lý các trung tâm và vận hành toàn hệ thống. Quản lý trung tâm quản lý giáo viên, học sinh, lớp, môn và phân quyền trong trung tâm của mình. Hai vai trò khác phạm vi dữ liệu và trách nhiệm, không chỉ khác giao diện.
+
+03. Giao diện này có những nhóm chức năng nào?
+Trả lời: Vận hành hệ thống; Sử dụng AI; Lưu trữ và sao lưu; Nhật ký; Thông báo; Trung tâm đối tác; Bảo mật tài khoản. Khi giới thiệu, em đi từ giám sát, phát hiện vấn đề, truy vết rồi đến thao tác quản trị.
+
+04. Root tenant là gì? Có phải một trung tâm dạy học không?
+Trả lời: Đây là phạm vi PLATFORM dành cho quản trị nền tảng, có mã định danh dành riêng. Nó không được tính như trung tâm đào tạo thông thường trong các tổng hợp vận hành. Việc đặt tài khoản nền tảng trong phạm vi riêng giúp phân biệt rõ dữ liệu và quyền quản trị.
+
+05. Vì sao không cho quản trị nền tảng xem hết bài làm và điểm học sinh?
+Trả lời: Vận hành hạ tầng không cần truy cập nội dung học tập riêng. Hệ thống ưu tiên quyền tối thiểu: dùng số lượng, trạng thái và metadata kỹ thuật để giám sát. Quyền quản trị nền tảng không tự động tương đương quyền đọc tất cả bảng dữ liệu của khách hàng.
+
+06. Các số liệu trên màn hình có phải dữ liệu giả không?
+Trả lời: Các chỉ số được lấy từ truy vấn cơ sở dữ liệu, metadata lượt gọi AI, heartbeat của tiến trình và snapshot lưu trữ. Tuy nhiên, database local có thể chứa dữ liệu do seed hoặc do các lượt test tạo ra. Vì vậy phải phân biệt “số thật trong database local” với “số người dùng thật ngoài thực tế”.
+Đào sâu: Em đối chiếu cùng bộ lọc, cùng khoảng thời gian và cùng định nghĩa chỉ số giữa API và database; không chỉ nhìn một con số trên UI.
+
+07. Vì sao có lúc bấm Làm mới mà số chưa đổi ngay?
+Trả lời: Một số truy vấn vận hành được cache 30 giây; dữ liệu lưu trữ được thu thập nền theo chu kỳ, mặc định 5 phút. Làm mới giao diện không đồng nghĩa chạy lại mọi phép đo hoặc tạo bản sao lưu mới. Màn hình có thời điểm dữ liệu để người xem biết độ mới.
+
+PHẦN B. TOKEN VÀ CHI PHÍ AI
+
+08. Token là gì? Có phải một ký tự hoặc một từ không?
+Trả lời: Token là đơn vị mô hình dùng để xử lý nội dung. Không được coi cố định một token bằng một ký tự hay một từ. Trong EduTwin, thống kê thực tế lấy số token mà nhà cung cấp trả về, không tự đếm từ tiếng Việt rồi coi đó là số token thật.
+
+09. Code lấy token ở đâu?
+Trả lời: Với Gemini, adapter đọc UsageMetadata trong response: PromptTokenCount, CandidatesTokenCount, ThoughtsTokenCount, CachedContentTokenCount và TotalTokenCount. Các trường được đưa vào metadata PlatformAiCall rồi ghi xuống PlatformAiCalls qua tiến trình nền.
+Đào sâu: Xem GoogleGenAIGenerateContentClient.cs, OperationalTelemetry.cs và OperationsMaintenance.cs. Không lấy số token từ nội dung lời nhận xét hiển thị trên màn hình.
+
+10. Input, output, thinking, cached token khác nhau thế nào?
+Trả lời: Input là nội dung đầu vào; output là phần mô hình sinh; thinking là phần suy luận được nhà cung cấp báo cáo; cached là đầu vào được báo cáo thuộc phần cache. Ý nghĩa chi tiết và khả năng chồng lấp phụ thuộc metadata của provider, nên không cộng mọi cột một cách máy móc.
+
+11. Tổng token có bằng input + output + thinking + cached không?
+Trả lời: Không mặc định như vậy. Cached có thể là một phần của input; cách báo cáo thinking cũng cần đối chiếu provider. Hệ thống dùng TotalTokenCount được provider trả về cho thống kê tổng, không cộng các cột để tránh đếm trùng.
+
+12. Nếu AI không trả token thì hệ thống ghi 0 à?
+Trả lời: Không. Thiếu metadata được giữ là chưa biết, khác với giá trị 0. UI hiển thị số lượt có báo cáo token để người xem biết thống kê đang bao phủ bao nhiêu lượt. Một cuộc gọi lỗi vẫn có thể có thời gian nhưng không có token báo cáo.
+
+13. Token trung bình trên giao diện tính thế nào?
+Trả lời: Lấy tổng TotalTokens được báo cáo chia cho số lượt có TotalTokens, rồi làm tròn để hiển thị. Không chia cho tất cả lượt gọi nếu trong đó có lượt thiếu token.
+Ví dụ: 238.036 token từ 103 lượt có metadata thì trung bình khoảng 2.311 token/lượt. Nếu tổng có 105 lượt gọi, UI cần nói rõ 103/105 lượt có metadata.
+
+14. Vì sao trước khi gọi AI code vẫn có công thức ước lượng token?
+Trả lời: Đó là ước lượng để kiểm soát năng lực/quota trước khi gửi, không phải thống kê token thật. Adapter Gemini hiện ước lượng từ số byte UTF-8 của prompt chia 2, cộng 1 và phần dự phòng theo số ảnh. Khi có response, cơ chế quota nhận số token được provider báo về để đối soát.
+Đào sâu: Không được lấy công thức ước lượng này làm bằng chứng tính hóa đơn. Nó không phải tokenizer chính xác của mô hình.
+
+15. Có thể tính chi phí AI không?
+Trả lời: Có thể ước tính nếu có đơn giá xác minh phù hợp provider, model, pool và thời gian hiệu lực. Code đã có AiCostEstimator. Nếu chưa có cấu hình hợp lệ thì không đủ căn cứ quy đổi USD; giao diện hiện ưu tiên token trung bình thay vì giả định giá hoặc ghi 0 USD.
+
+16. Công thức tính chi phí đang có là gì?
+Trả lời: Chi phí USD = [(input − cached) × giá input + cached × giá cached + output tính phí × giá output + thinking × giá thinking] / 1.000.000. Nếu output đã bao gồm thinking thì trừ thinking khỏi output trước khi cộng phần thinking riêng. Code làm tròn kết quả đến 8 chữ số thập phân.
+Đào sâu: Cấu hình OutputIncludesThinking giúp tránh tính tiền hai lần cho cùng phần token. Công thức chỉ chạy khi các điều kiện giá và metadata hợp lệ.
+
+17. Cho ví dụ tính tiền dễ hiểu.
+Trả lời: Giả sử hoàn toàn minh họa: 1.000 input token, 200 output token, không cached/thinking; giá giả định lần lượt 1 USD và 2 USD mỗi triệu token. Chi phí là (1.000 × 1 + 200 × 2)/1.000.000 = 0,0014 USD. Đây không phải giá Gemini đang cấu hình hay báo giá thực tế.
+
+18. Khi nào code từ chối tính tiền?
+Trả lời: Khi không có đúng một profile khớp, profile chồng lấp, thiếu phiên bản hoặc nguồn HTTPS, billing không hợp lệ, đơn giá âm, thiếu input/output token hoặc số cached/thinking mâu thuẫn với input/output. Khi đó giá trị vẫn chưa biết thay vì đoán.
+
+19. Nếu dùng gói miễn phí thì có thể hiển thị 0 USD không?
+Trả lời: Chỉ khi có profile hợp lệ được đánh dấu Free và metadata thỏa điều kiện. “Miễn phí đã xác minh” khác “chưa cấu hình giá”. Thiếu giá không được suy thành miễn phí.
+
+20. Nếu chỉ một số lượt có giá thì tổng chi phí có đáng tin không?
+Trả lời: Nó chỉ là chi phí phần đã có giá. UI ghi rõ số lượt có đơn giá xác minh trên tổng lượt và không gọi đó là tổng chi phí toàn hệ thống. Không suy phần thiếu bằng trung bình rồi trình bày như số thực.
+
+21. Tại sao phải lưu phiên bản giá và khoảng hiệu lực?
+Trả lời: Để biết lượt gọi đã được tính theo profile nào tại thời điểm nào, tránh thay cấu hình hôm nay rồi âm thầm hiểu sai chi phí quá khứ. Hiện giá được áp dụng lúc metadata được lưu; sửa cấu hình không tự động tính lại toàn bộ bản ghi cũ.
+
+22. Số USD trên dashboard có phải hóa đơn không?
+Trả lời: Không. Đó là ước tính theo metadata và cấu hình, còn hóa đơn phải đối soát với provider. Lượt gọi mất metadata, các cơ chế giảm giá hoặc điều chỉnh thanh toán chưa được ghi nhận đầy đủ có thể làm hai số khác nhau.
+
+23. Số lượt gọi AI có bằng số bài làm hoặc số câu hỏi không?
+Trả lời: Không. Một lượt có thể xử lý nhiều câu nhờ gom nhóm; một câu cũng có thể phát sinh nhiều lượt do retry, đọc ảnh độc lập hoặc các bước hỗ trợ. Phải phân biệt job nghiệp vụ, câu hỏi và lần gọi provider.
+
+24. Hệ thống phân loại việc dùng AI như thế nào?
+Trả lời: Theo stage: visual là đọc ảnh độc lập; grading là phân tích/chấm; learning_path là trợ giảng và hỗ trợ lộ trình; other là lượt khác. Dashboard còn nhóm theo ngày UTC, provider và model. Đây là phân loại lượt gọi, không phải các khoản phí độc lập mặc định.
+
+PHẦN C. THỜI GIAN AI VÀ HÀNG ĐỢI
+
+25. Làm sao biết AI xử lý mất bao lâu?
+Trả lời: Adapter dùng Stopwatch bắt đầu ngay trước lần gọi SDK/provider và kết thúc trong finally. Thời lượng được lưu bằng mili giây trong DurationMs. Đây là thời gian ứng dụng chờ một lần gọi provider, bao gồm độ trễ liên lạc trong phạm vi đó; không phải thời gian GPU nội bộ mà provider công bố.
+
+26. Thời gian đó có bao gồm chờ quota và hàng đợi không?
+Trả lời: Không phải toàn bộ. Điểm bắt đầu đo của adapter nằm sau bước lấy quota lease và trước khi gửi request. Thời gian từ lúc học sinh nộp đến khi thấy kết quả còn có chờ hàng đợi, chờ quota, retry, lưu dữ liệu và hậu xử lý. Không dùng DurationMs để tuyên bố thời gian đầu-cuối.
+
+27. Thời gian trung bình tính ra sao?
+Trả lời: Backend lấy trung bình DurationMs theo nhóm. Khi UI tổng hợp nhiều nhóm, nó lấy trung bình có trọng số theo số lượt: tổng(trung bình nhóm × số lượt nhóm)/tổng số lượt. Không lấy trung bình đơn giản của các trung bình khi kích thước nhóm khác nhau.
+Ví dụ: Nhóm 1 có 1 lượt mất 1 giây, nhóm 2 có 9 lượt trung bình 3 giây thì trung bình chung là 2,8 giây, không phải 2 giây.
+
+28. Trung bình này có chỉ tính các lượt thành công không?
+Trả lời: Truy vấn hiện lấy DurationMs của tất cả lượt được ghi trong nhóm, không lọc riêng success. Vì thế lỗi nhanh hoặc timeout cũng ảnh hưởng trung bình. Nếu muốn đánh giá sâu cần tách outcome và thêm phân vị; dashboard hiện chưa nên được gọi là báo cáo SLA đầy đủ.
+
+29. Các trạng thái job có nghĩa gì?
+Trả lời: Pending là đang chờ; Processing là đang xử lý; Completed là hoàn thành; FallbackCompleted là hoàn thành bằng dự phòng; FailedTerminal là lỗi kết thúc. Nhìn trạng thái job để hiểu tiến trình nghiệp vụ, không đồng nhất với outcome của từng cuộc gọi AI.
+
+30. Thẻ Hoàn thành có chứng minh AI chấm thành công hết không?
+Trả lời: Không. Giao diện tổng hợp cả Completed và FallbackCompleted và ghi riêng số dùng dự phòng. Dự phòng giúp duy trì quy trình nhưng không được mô tả là mô hình đã trả kết quả tốt.
+
+31. “Lỗi lượt gọi AI” và “Lỗi kết thúc job” khác nhau thế nào?
+Trả lời: Một lượt gọi có thể lỗi rồi retry thành công nên job vẫn hoàn tất. FailedTerminal là job đã kết thúc ở trạng thái lỗi. Trên thống kê usage, failedCalls hiện đếm các outcome khác success, có thể gồm failed, cancelled và rate_limited, không chỉ lỗi mô hình.
+
+32. Lease là gì? Vì sao có số lease hết hạn?
+Trả lời: Lease là quyền xử lý có thời hạn cho worker đối với công việc. Nếu tiến trình dừng hoặc mất khả năng gia hạn, lease có thể hết hạn; worker có cơ chế kiểm tra để xử lý phục hồi. Một lease hết hạn là dấu hiệu cần kiểm tra, không tự chứng minh bài làm bị mất hoặc bị chấm hai lần.
+
+33. Heartbeat có phải thời gian AI trả lời không?
+Trả lời: Không. Heartbeat là mốc vòng quét/hoạt động gần nhất của worker như phân tích, hậu xử lý và thông báo. Nó cho biết tiến trình gần đây còn phát tín hiệu, không cho biết một bài cụ thể đã xử lý xong hay AI suy luận chính xác.
+
+34. Worker “Đang hoạt động” có đảm bảo hệ thống hoàn toàn khỏe không?
+Trả lời: Không. Cần nhìn thêm hàng đợi, tuổi job chờ lâu nhất, lease hết hạn, lỗi và kết quả truy vấn database. Worker vẫn phát heartbeat nhưng có thể đang thiếu quota hoặc provider chậm.
+Đào sâu: Nhãn frontend hiện coi heartbeat cũ quá 5 phút là cũ. Ngưỡng cảnh báo backend có cấu hình riêng, mặc định 300 giây; thay cấu hình cần bảo đảm hai cách diễn đạt thống nhất.
+
+35. Hàng đợi có quá tải thì tăng số API key là xong không?
+Trả lời: Không thể kết luận như vậy. Quota phụ thuộc giới hạn thực của project/pool/model, không đơn giản mỗi key là thêm một quota riêng. Cần xem chờ quota, số tác vụ đồng thời, độ trễ provider và giới hạn đã xác minh trước khi tăng tải.
+
+36. Tại sao không để request nộp bài chờ AI xong?
+Trả lời: Để việc tiếp nhận bài không phụ thuộc trực tiếp thời gian AI. Hệ thống lưu và xử lý nền theo trạng thái; người học có thể nhận trạng thái đang chờ. Dashboard nền tảng giúp vận hành hàng đợi này nhưng không thay giao diện chấm/duyệt của giáo viên.
+
+37. Admin có nút chạy lại mọi job lỗi hoặc sửa điểm tại đây không?
+Trả lời: Các trang vận hành hiện thiên về quan sát metadata, không tự retry job hoặc sửa điểm học sinh. Điều đó hạn chế thao tác hạ tầng làm thay đổi kết quả học tập ngoài quy trình nghiệp vụ.
+
+38. Làm sao biết thống kê AI có bị thiếu dữ liệu?
+Trả lời: Màn hình có số metadata bị bỏ lỡ, thời điểm tiến trình khởi động và độ bao phủ token. Bộ ghi dùng channel giới hạn 1.000 phần tử và TryWrite để không giữ chậm kết quả AI; khi không ghi được hoặc metadata không hợp lệ thì tăng bộ đếm dropped.
+Đào sâu: Bộ đếm trong bộ nhớ thuộc tiến trình hiện tại, không phải thống kê mất mát lịch sử vĩnh viễn. Tiến trình bị kill đột ngột có thể làm mất phần đang đệm mà chưa kịp ghi nhận hết.
+
+39. Nếu database lỗi lúc ghi telemetry thì sao?
+Trả lời: Tiến trình nền giữ lô đang chờ và thử lưu lại; code bỏ lô sau 10 lần thất bại liên tiếp và đếm thiếu. Mỗi lần flush tối đa 100 bản ghi. CallId dùng để kiểm tra bản ghi đã tồn tại, giảm ghi trùng khi thử lại. Telemetry không được làm hỏng kết quả nghiệp vụ đã có.
+
+PHẦN D. CẢNH BÁO VÀ THÔNG BÁO
+
+40. Hệ thống phát cảnh báo dựa vào điều gì?
+Trả lời: Hàng đợi chờ tăng, job lỗi kết thúc gần đây tăng, worker thiếu heartbeat, volume API ít chỗ và bản sao lỗi/quá cũ. Đây là các quy tắc có ngưỡng cấu hình, không phải AI tự phán đoán sức khỏe hệ thống.
+
+41. Ngưỡng mặc định là bao nhiêu?
+Trả lời: Pending từ 100; FailedTerminal từ 5 trong một giờ gần đây; heartbeat cũ quá 300 giây; dung lượng trống dưới 10%; bản sao cũ quá 48 giờ. Điều kiện cần duy trì mặc định 120 giây trước khi gửi thông báo. Đây là mặc định trong code, phải xem cấu hình thực trước khi khẳng định môi trường đang dùng đúng các giá trị này.
+
+42. Vì sao không phát thông báo ở mỗi vòng quét?
+Trả lời: Để tránh spam, hệ thống theo dõi từng đợt cảnh báo bằng EpisodeId và NotifiedAt. Sau khoảng duy trì mới gửi cảnh báo, dùng khóa chống trùng; khi điều kiện hết và trước đó đã thông báo thì có thông báo phục hồi. Các điều kiện được đánh giá theo vòng, khoảng 30 giây, không phải liên tục từng mili giây.
+
+43. Ai nhận được cảnh báo?
+Trả lời: Những tài khoản PlatformAdmin đang hoạt động, có gán vai trò đang hoạt động và có quyền phù hợp với loại cảnh báo. Ví dụ lỗi worker cần platform.operations.read, cảnh báo lưu trữ cần platform.storage.read. Không gửi hàng loạt nội dung kỹ thuật cho học sinh.
+
+44. Đọc thông báo có làm lỗi biến mất không?
+Trả lời: Không. Đọc/đánh dấu là thao tác với hộp thư của người nhận. Điều kiện cảnh báo chỉ phục hồi khi phép đo không còn vượt ngưỡng; không thể dùng thao tác đọc để coi lỗi kỹ thuật đã được sửa.
+
+45. Không có cảnh báo sao lưu có chứng minh đang an toàn không?
+Trả lời: Không. Code cảnh báo backup hiện kích hoạt khi manifest báo Failed hoặc có LastSuccessAt quá cũ. Trường hợp chưa có manifest/thời điểm thành công có thể chỉ hiện chưa đủ thông tin mà không phát cùng loại cảnh báo. Vì vậy phải kiểm tra trạng thái thiếu dữ liệu và quy trình backup riêng, không suy “không báo động là đã an toàn”.
+
+PHẦN E. LƯU TRỮ VÀ SAO LƯU
+
+46. Dung lượng ảnh nháp được đo thế nào?
+Trả lời: Tổng hợp FileSizeBytes từ metadata AttemptAttachments theo trung tâm. Đây là dung lượng logic đã ghi nhận, không phải quét toàn bộ thư mục để tìm file tạm/mồ côi và cũng không phải kích thước toàn database.
+
+47. Dung lượng ảnh câu hỏi được đo thế nào?
+Trả lời: Truy vấn tổng độ dài byte của Data trong QuestionImages; EF chuyển phép độ dài sang SQL. Không cần tải tất cả blob ảnh lên API chỉ để tính tổng dung lượng.
+
+48. “Volume API còn trống” là ổ C hay toàn bộ Docker Desktop à?
+Trả lời: Không. Host probe xác định volume/drive mà API nhìn thấy chứa đường dẫn storage rồi đọc tổng và dung lượng trống. Trong container, đó không nhất thiết là toàn ổ C hay kích thước Docker VHD của máy chủ. UI đã ghi rõ phạm vi để tránh nhầm.
+
+49. Vì sao dashboard sao lưu chỉ đọc manifest?
+Trả lời: Đây là màn hình quan sát metadata do công cụ backup tạo ra: lần thử, lần thành công, số byte, SHA-256 và lần phục hồi đã ghi nhận. Nó không tự tạo bản sao, kiểm tra file archive còn tồn tại hay phục hồi đè database đang dùng.
+
+50. SHA-256 ở đây chứng minh điều gì?
+Trả lời: Khi thực sự tính lại và đối chiếu, checksum giúp phát hiện nội dung file khác bản tham chiếu. Nhưng dashboard hiện chỉ đọc chuỗi checksum được ghi trong manifest. Một chuỗi khớp trong manifest chưa chứng minh file hiện tại tồn tại, backup đầy đủ hoặc restore thành công hôm nay.
+
+51. Sao lưu “thành công” từ lâu có đủ không?
+Trả lời: Không. Tuổi bản sao rất quan trọng: last success cũ quá ngưỡng thì UI báo quá hạn, mặc định 48 giờ. Trạng thái thành công cũ chỉ phản ánh lần chạy cũ, không chứng minh dữ liệu vừa phát sinh đã được bảo vệ.
+
+52. Dashboard có tự backup theo lịch chưa?
+Trả lời: Không nên tuyên bố có nếu chưa cấu hình công cụ và lịch thực tế. Trang hiện không phải bộ lập lịch backup; snapshot thống kê 5 phút cũng không phải backup dữ liệu 5 phút một lần. Môi trường local vừa kiểm tra chưa cấu hình lịch backup tự động.
+
+53. Muốn nghiệm thu backup thật thì làm thế nào?
+Trả lời: Tạo bản sao bằng công cụ chuyên dụng; kiểm tra file, quyền truy cập, kích thước và checksum thực tế; phục hồi lên schema/môi trường cô lập; kiểm tra dữ liệu và ứng dụng; ghi lại thời gian và kết quả. Không thử phục hồi đè database đang demo hoặc đang phục vụ người dùng.
+
+54. RPO, RTO là gì? Dự án đạt bao nhiêu?
+Trả lời: RPO là mức dữ liệu có thể mất tính theo thời gian; RTO là thời gian cần để phục hồi dịch vụ. Đây là tiêu chí vận hành phải đo bằng lịch backup và diễn tập phục hồi. Code dashboard hiện không đủ để khẳng định RPO/RTO đã đạt một con số cụ thể; ngưỡng backup 48 giờ không tự động là cam kết RPO.
+
+PHẦN F. TRUNG TÂM VÀ TÀI KHOẢN QUẢN LÝ
+
+55. Tạo trung tâm gồm những bước chính nào?
+Trả lời: Kiểm tra dữ liệu hợp lệ, tạo trung tâm và quản lý ban đầu, băm mật khẩu, thiết lập quản lý chính và cấu hình quyền cần thiết theo luồng khởi tạo. Quá trình có kiểm soát transaction và ghi kiểm toán; không chỉ thêm một hàng vào bảng Centers.
+
+56. Quản lý chính khác quản lý bổ sung thế nào?
+Trả lời: Trung tâm lưu tham chiếu PrimaryManagerUserId làm đầu mối chính. Có thể có nhiều tài khoản quản lý, nhưng phải bảo vệ việc duy trì quản lý chính hoạt động. Vai trò “chính” không có nghĩa được bỏ qua kiểm tra quyền API.
+
+57. Có thể khóa ngay quản lý chính không?
+Trả lời: Luồng đổi trạng thái quản lý chặn việc khóa/vô hiệu hóa người đang là quản lý chính và yêu cầu chuyển người chính trước. Khi chuyển, người nhận phải hợp lệ trong đúng trung tâm và đang hoạt động. Đây là cách tránh tự làm trung tâm mất đầu mối quản lý.
+
+58. Tạm ngưng trung tâm có chỉ đổi nhãn trên UI không?
+Trả lời: Không. Code cập nhật trạng thái, tăng phiên bản dữ liệu; khi tạm ngưng còn tăng AuthVersion của các tài khoản chịu ảnh hưởng và thu hồi refresh token trong trung tâm. Có audit về thao tác. Mở lại trung tâm không làm các refresh token đã bị thu hồi sống lại.
+
+59. Hai admin cùng sửa một trung tâm thì sao?
+Trả lời: Request gửi RowVersion mong đợi. Backend so sánh với phiên bản hiện tại; nếu đã bị thay đổi thì trả xung đột thay vì ghi đè âm thầm. Người dùng tải lại rồi quyết định trên dữ liệu mới. RowVersion là kiểm soát cập nhật đồng thời, không phải quyền truy cập.
+
+60. Reset mật khẩu quản lý có đọc được mật khẩu cũ không?
+Trả lời: Không. Hệ thống dùng PasswordHasher để lưu và kiểm tra hash, không có chức năng giải mã mật khẩu cũ. Reset là đặt mật khẩu mới, tăng AuthVersion và thu hồi refresh token. Mật khẩu hoặc hash không được đưa vào audit trả ra giao diện.
+
+61. Vì sao thao tác quản trị yêu cầu lý do?
+Trả lời: Để truy vết ai làm gì, với mục đích nào và đối tượng nào, nhất là tạm ngưng, reset mật khẩu hoặc đổi quản lý chính. Lý do được kiểm tra/làm sạch; nó bổ sung trách nhiệm giải trình chứ không thay thế kiểm tra quyền hay xác nhận thao tác.
+
+PHẦN G. PHÂN QUYỀN VÀ BẢO MẬT
+
+62. Ẩn nút trên frontend có đủ bảo mật không?
+Trả lời: Không. Người dùng có thể gọi API trực tiếp. Controller phải kiểm tra policy; service còn kiểm tra tài khoản, vai trò và root tenant phù hợp. UI khóa/ẩn nút để dễ sử dụng, còn quyết định bảo mật phải nằm ở server.
+
+63. Các quyền chính của PlatformAdmin là gì?
+Trả lời: Các API vận hành dùng platform.operations.read, platform.ai_usage.read và platform.storage.read. Trung tâm dùng platform.centers.read/manage; quản lý trung tâm dùng platform.managers.manage; nhật ký dùng platform.audit.read. Ngoài quyền còn phải đúng ngữ cảnh tài khoản nền tảng.
+
+64. Sao code dùng IgnoreQueryFilters, có phá cách ly dữ liệu không?
+Trả lời: Đây là ngoại lệ cần kiểm soát để tổng hợp đa trung tâm. Trước đó service xác thực root tenant/PlatformAdmin, sau đó ràng buộc rõ các trung tâm hợp lệ và chỉ chọn metadata cần thiết. Không phải hễ IgnoreQueryFilters là được đọc tùy ý mọi dữ liệu.
+Đào sâu: Nhật ký có phạm vi riêng: log PLATFORM và loại cập nhật metadata trung tâm được cho phép; không mở toàn bộ nhật ký học tập riêng.
+
+65. AuthVersion dùng để làm gì?
+Trả lời: Nó là phiên bản xác thực của tài khoản. Khi đổi mật khẩu hoặc thu hồi phiên, phiên bản tăng; cơ chế xác thực server kiểm tra token với trạng thái/phiên bản hiện hành để loại phiên cũ. Đồng thời refresh token được thu hồi để ngăn cấp access token mới từ phiên cũ.
+
+66. Số phiên hoạt động có phải số máy đang online không?
+Trả lời: Không hoàn toàn. API bảo mật đếm refresh token chưa bị thu hồi và chưa hết hạn của người dùng. Một trình duyệt có thể có nhiều bản ghi theo vòng đời đăng nhập; số này không phải phép đo kết nối online thời gian thực hay số thiết bị vật lý chính xác.
+
+67. Đổi mật khẩu admin yêu cầu gì?
+Trả lời: Có mật khẩu hiện tại đúng, mật khẩu mới tối thiểu 12 ký tự theo kiểm tra hiện có, xác nhận khớp và không trùng mật khẩu cũ. Sau đó băm mật khẩu mới, tăng phiên bản, thu hồi phiên và ghi audit không chứa thông tin xác thực.
+Đào sâu: Không khẳng định hệ thống có MFA/OTP chỉ vì có mục Bảo mật tài khoản; những chức năng đó cần triển khai riêng nếu chưa có.
+
+68. API key có bị lộ trong thống kê không?
+Trả lời: Metadata vận hành sử dụng pool alias dạng pool-1, pool-2..., không cần hiện API key. Lỗi trả ra được giới hạn bằng danh sách mã an toàn. Dashboard không nên chứa prompt, câu trả lời, ảnh học sinh hoặc secret để phục vụ việc tính số lượt/token.
+
+PHẦN H. NHẬT KÝ VÀ TRUY VẾT
+
+69. Audit log lưu những gì?
+Trả lời: Người thao tác, loại hành động, đối tượng, trung tâm đích, dữ liệu trước/sau phù hợp, lý do, Trace ID và thời điểm. Dữ liệu nhạy cảm được làm sạch trước khi trả ra; không lưu/hiển thị mật khẩu để chứng minh đã reset.
+
+70. Trace ID khác ID người dùng hoặc ID job thế nào?
+Trả lời: Trace ID dùng tương quan một luồng yêu cầu để điều tra lỗi. User ID xác định tài khoản, job ID xác định tác vụ nền. Chúng giải quyết các câu hỏi khác nhau; một trace không phải một phiên đăng nhập và không thay thế toàn bộ lịch sử job.
+
+71. Tìm nhật ký theo tên đăng nhập hay Trace ID được không?
+Trả lời: Có. Ô tìm chung hiện tìm trong lý do, ID đối tượng, Trace ID, username người thao tác và mã/tên trung tâm trong phạm vi nhật ký cho phép. Một số bộ lọc chuyên biệt như TraceId có thể dùng so khớp chính xác. Tìm kiếm không mở rộng thẩm quyền đọc log.
+
+72. Thời gian nhật ký lưu UTC nhưng nhập giờ nào?
+Trả lời: Database/bộ lọc API dùng UTC. Giao diện nhập và hiển thị theo giờ địa phương của trình duyệt, chuyển sang ISO UTC khi gửi. Vì vậy nhãn đã ghi rõ giờ địa phương. Nếu trình duyệt đặt múi giờ khác thì giờ hiển thị cũng cần được hiểu theo máy đó.
+
+73. Audit có bảo đảm không ai sửa được log ở database không?
+Trả lời: Luồng ứng dụng có định hướng ghi nối tiếp và phân quyền truy cập. Tuy nhiên không nên khẳng định bất biến trước mọi quản trị viên database hoặc có chữ ký chống sửa nếu chưa triển khai cơ chế đó. Muốn mức bảo đảm cao hơn cần kho log độc lập, hạn chế quyền ghi và cơ chế kiểm chứng bổ sung.
+
+PHẦN I. CÂU HỎI TÌNH HUỐNG VÀ GIỚI HẠN
+
+74. Thầy nói “AI chậm”, em kiểm tra theo thứ tự nào?
+Trả lời: Xem timestamp để chắc dữ liệu còn mới; xem Pending và tuổi job chờ lâu nhất; xem heartbeat và lease; xem mã chờ quota/lỗi; rồi xem thời gian provider và tỷ lệ lỗi. Sau đó mới kết luận nghẽn ở hàng đợi, provider hay hạ tầng. Không nhìn riêng một thời gian trung bình rồi kết luận AI yếu.
+
+75. Thầy nói “token tăng đột biến”, em giải thích ra sao?
+Trả lời: So sánh cùng cửa sổ thời gian, provider/model/stage; kiểm tra số lượt gọi và token trung bình; xem có thêm ảnh, prompt dài, retry hoặc hoạt động trợ giảng không. Kiểm tra độ bao phủ metadata trước khi so sánh. Không lập tức suy ra tăng tiền cùng tỷ lệ vì đơn giá và loại token khác nhau.
+
+76. Thầy nói “không lỗi kết thúc thì mọi học sinh đều nhận kết quả đúng”?
+Trả lời: Không. Đó chỉ là trạng thái vận hành tác vụ. Kết quả còn cần kiểm tra bằng chứng, quy tắc nghiệp vụ và giáo viên xem xét trong chức năng chuyên môn. Dashboard không chứng minh độ chính xác sư phạm hoặc chất lượng chấm AI.
+
+77. Thầy yêu cầu chứng minh một con số trên màn hình.
+Trả lời: Em nêu định nghĩa, cửa sổ thời gian và bộ lọc; mở API tương ứng hoặc truy vấn nguồn metadata để đối chiếu. Ví dụ số lượt gọi đếm PlatformAiCalls trong khoảng thời gian; số job đếm AIAnalysisJobs theo trạng thái và tập trung tâm hợp lệ. Hai tập này không bắt buộc có số lượng bằng nhau.
+
+78. Hệ thống đã đạt quan sát vận hành đầy đủ như sản phẩm lớn chưa?
+Trả lời: Chưa nên khẳng định. Hiện có metadata, hàng đợi, heartbeat, cảnh báo và snapshot. Những điểm còn hạn chế gồm telemetry có thể thiếu, số đếm dropped theo tiến trình, trung bình chưa thay thế các phân vị, backup chưa tự được xác minh bởi dashboard và chưa có số RPO/RTO đã nghiệm thu.
+
+79. Nếu triển khai nhiều API replica thì cần lưu ý gì?
+Trả lời: Metadata bền vững đã ghi ở database có thể tổng hợp, nhưng heartbeat, bộ đệm và bộ đếm dropped hiện thuộc từng tiến trình. Muốn quan sát chính xác toàn cụm phải nhận diện instance và tổng hợp tập trung; không được xem heartbeat của một instance là sức khỏe mọi instance. Đây là hướng mở rộng, không tuyên bố đã hoàn tất.
+
+80. Hướng phát triển ưu tiên là gì?
+Trả lời: Cấu hình lịch backup và diễn tập restore có đo RPO/RTO; thiết lập profile giá được xác minh để đối soát chi phí; bổ sung phân vị độ trễ và phân biệt lượt thành công/lỗi; tổng hợp telemetry nhiều instance; đặt retention và kiểm soát truy cập log rõ ràng. Đây là đề xuất, không phải chức năng đã nghiệm thu.
+
+10 Ý CẦN NHỚ TRƯỚC KHI VÀO PHÒNG VẤN ĐÁP
+1. Nền tảng quản lý vận hành và trung tâm; không tùy ý xem/chấm dữ liệu học sinh.
+2. Token thực tế lấy từ metadata provider; ước lượng trước khi gọi chỉ phục vụ admission/quota.
+3. TotalTokens không phải cộng mọi cột; thiếu metadata không phải 0.
+4. Token trung bình chia cho số lượt có báo cáo token.
+5. DurationMs là thời gian một lần gọi provider, không phải toàn bộ thời gian nộp–nhận kết quả.
+6. Trung bình nhiều nhóm phải có trọng số theo số lượt.
+7. Hoàn thành bằng dự phòng khác thành công AI; lỗi call khác lỗi job.
+8. Chi phí cần profile hợp lệ; thiếu giá không phải miễn phí; ước tính không phải hóa đơn.
+9. Backup manifest không thay thế kiểm tra file và diễn tập phục hồi.
+10. Frontend phục vụ trải nghiệm; API/service mới thực thi quyền và phạm vi dữ liệu.
+
+ĐƯỜNG DẪN CODE ĐỂ MỞ KHI THẦY HỎI SÂU
+Các đường dẫn dưới đây tính từ thư mục gốc dự án.
+
+[Nguồn S1] src/EduTwin.API/AssessmentAndReasoning/AI/GoogleGenAIGenerateContentClient.cs
+Đọc UsageMetadata, đo Stopwatch, ước lượng admission và ghi metadata mỗi invocation.
+
+[Nguồn S2] src/EduTwin.BLL/Platform/Operations/OperationalTelemetry.cs
+Channel 1.000 phần tử, dropped, heartbeat, AiCostEstimator, AiPriceProfile, cache 30 giây và ngưỡng mặc định.
+
+[Nguồn S3] src/EduTwin.BLL/Platform/Operations/PlatformOperationsService.cs
+Guard root, đếm hàng đợi, nhóm usage, thời lượng trung bình và trả dữ liệu storage.
+
+[Nguồn S4] src/EduTwin.BLL/Platform/Operations/OperationsMaintenance.cs
+Lưu metadata chống trùng CallId, snapshot dung lượng, quy tắc cảnh báo và chống thông báo lặp.
+
+[Nguồn S5] src/EduTwin.API/PlatformOperations/OperationsBackgroundService.cs
+Flush theo lô, thử lại ghi metadata, chu kỳ snapshot và đánh giá cảnh báo.
+
+[Nguồn S6] src/EduTwin.API/PlatformOperations/OperationalHostProbe.cs
+Phạm vi volume và cách đọc/kiểm tra định dạng manifest sao lưu.
+
+[Nguồn S7] src/EduTwin.BLL/Platform/PlatformCenterService.cs
+Vòng đời trung tâm, quản lý chính, transaction, RowVersion, AuthVersion, reset mật khẩu và audit.
+
+[Nguồn S8] src/EduTwin.BLL/Platform/PlatformMeService.cs
+Thông tin bảo mật cá nhân, số refresh token còn hiệu lực, đổi mật khẩu và thu hồi phiên.
+
+[Nguồn S9] src/EduTwin.BLL/Platform/PlatformAuditService.cs
+Phạm vi log, bộ lọc, tìm username/Trace ID, phân trang và làm sạch trường nhạy cảm.
+
+[Nguồn S10] src/EduTwin.API/Controllers/PlatformOperationsController.cs
+[Nguồn S11] src/EduTwin.API/Controllers/PlatformCentersController.cs
+Policy trên API; đối chiếu quyền đọc vận hành, sử dụng AI, lưu trữ và quản lý trung tâm/nhân sự.
+
+[Nguồn S12] web/edutwin-web/src/utils/platformOperationsPresentation.ts
+Tổng hợp có trọng số, token trung bình, nhãn trạng thái, tuổi backup và trình bày giá một phần.
+
+[Nguồn S13] web/edutwin-web/src/pages/PlatformOperationsPages.tsx
+Các chỉ số, chú thích phạm vi phép đo, dữ liệu thiếu và giới hạn xác minh backup trên giao diện.
+
+Gợi ý đối chiếu: Câu 08–24 xem S1–S3 và S12; câu 25–45 xem S1–S5; câu 46–54 xem S4, S6, S12, S13; câu 55–61 xem S7, S11; câu 62–73 xem S3, S7–S11. Các câu tình huống tổng hợp những nguồn này, không phải cam kết chức năng mới.

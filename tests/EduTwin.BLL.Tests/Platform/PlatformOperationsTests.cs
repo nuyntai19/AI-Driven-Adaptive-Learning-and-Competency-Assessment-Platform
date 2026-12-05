@@ -39,6 +39,46 @@ public sealed class PlatformOperationsTests
         return (db, new(db, tenant, telemetry, new(time), time), time, telemetry, tenant);
     }
     private static PlatformAiCall Call() => new() { CallId = Guid.NewGuid(), StartedAt = Now, Provider = "Gemini", Model = "test-model", PoolAlias = "pool-1", Stage = "visual", Outcome = "success", DurationMs = 1200 };
+    [Fact] public async Task UsageKeepsLegacyUnknownSeparateFromEachCenter()
+    {
+        var f = Create(); using var db = f.Db;
+        var a = Guid.NewGuid(); var b = Guid.NewGuid();
+        foreach (var id in new[] { a, b }) db.Centers.Add(new Center { CenterId = id, CenterCode = id.ToString(), CenterName = id.ToString(), Timezone = "UTC", CreatedAt = Now, UpdatedAt = Now });
+        var old = Call(); var ca = Call(); ca.CenterId = a; var cb = Call(); cb.CenterId = b;
+        db.PlatformAiCalls.AddRange(old, ca, cb); await db.SaveChangesAsync();
+        var data = (await f.Service.AiUsageAsync(7, default)).Data!;
+        Assert.Equal(3, data.Groups.Count);
+        Assert.Single(data.Groups, g => g.CenterId == null);
+        Assert.Single(data.Groups, g => g.CenterId == a);
+        Assert.Single(data.Groups, g => g.CenterId == b);
+        Assert.Equal(2, data.Centers!.Count);
+        Assert.Null(old.CenterId);
+    }
+
+    [Fact] public async Task AttributionScopesRestoreAndIsolateConcurrentCalls()
+    {
+        Assert.Null(AiUsageCenter.Current);
+        var a = Guid.NewGuid(); var b = Guid.NewGuid();
+        using (AiUsageCenter.Begin(a))
+        {
+            await Task.WhenAll(Task.Run(async () => { using var scope = AiUsageCenter.Begin(b); await Task.Yield(); Assert.Equal(b, AiUsageCenter.Current); }),
+                Task.Run(async () => { await Task.Yield(); Assert.Equal(a, AiUsageCenter.Current); }));
+            Assert.Equal(a, AiUsageCenter.Current);
+            using (AiUsageCenter.Begin(null)) Assert.Null(AiUsageCenter.Current);
+            Assert.Equal(a, AiUsageCenter.Current);
+        }
+        Assert.Null(AiUsageCenter.Current);
+    }
+    [Fact] public async Task StorageReportsConfiguredBackupAgeEvenForLegacySnapshot()
+    {
+        var f = Create(); using var db = f.Db;
+        db.PlatformOpsSnapshots.Add(new PlatformOpsSnapshot { SnapshotKey = "storage", CapturedAt = Now,
+            Payload = """{"CapturedAt":"2026-10-11T12:00:00Z","Centers":[],"VolumeTotalBytes":null,"VolumeFreeBytes":null,"Backup":{"Status":"Unknown"}}""" });
+        await db.SaveChangesAsync();
+        var service = new PlatformOperationsService(db, f.Tenant, f.Telemetry, new(f.Time), f.Time,
+            Options.Create(new PlatformOperationsOptions { BackupMaxAgeHours = 12 }));
+        Assert.Equal(12, (await service.StorageAsync(default)).Data!.BackupMaxAgeHours);
+    }
     private static AiPriceProfile Price() => new() { Provider = "Gemini", Model = "test-model", PoolAlias = "pool-1", Version = "verified-1", SourceUrl = "https://ai.google.dev/gemini-api/docs/pricing", Billing = "Paid", EffectiveFromUtc = Now.AddDays(-1), InputUsdPerMillion = 2, CachedUsdPerMillion = 0.5m, OutputUsdPerMillion = 10, ThinkingUsdPerMillion = 10 };
 
     [Theory]

@@ -252,6 +252,12 @@ if (repairMathGrading)
 app.UseAuthentication();
 app.UseMiddleware<EduTwin.API.Middleware.TenantContextMiddleware>();
 app.UseMiddleware<EduTwin.API.Middleware.AuthorizationVersionMiddleware>();
+app.Use(async (context, next) =>
+{
+    var tenant = context.RequestServices.GetRequiredService<EduTwin.BLL.IdentityAndTenancy.ITenantContext>();
+    using var usageCenter = EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(tenant.IsResolved ? tenant.CenterId : null);
+    await next(context);
+});
 app.UseAuthorization();
 app.UseRateLimiter();
 

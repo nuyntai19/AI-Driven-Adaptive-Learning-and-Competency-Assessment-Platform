@@ -261,10 +261,10 @@ export const PlatformAuditLogsPage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Từ thời điểm (UTC)
+              Từ thời điểm (giờ địa phương)
             </label>
             <DateTimeInput
-              aria-label="Từ thời điểm (UTC)"
+              aria-label="Từ thời điểm (giờ địa phương)"
               value={fromUtcInput}
               onChange={setFromUtcInput}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -273,10 +273,10 @@ export const PlatformAuditLogsPage: React.FC = () => {
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Đến thời điểm (UTC)
+              Đến thời điểm (giờ địa phương)
             </label>
             <DateTimeInput
-              aria-label="Đến thời điểm (UTC)"
+              aria-label="Đến thời điểm (giờ địa phương)"
               value={toUtcInput}
               onChange={setToUtcInput}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"

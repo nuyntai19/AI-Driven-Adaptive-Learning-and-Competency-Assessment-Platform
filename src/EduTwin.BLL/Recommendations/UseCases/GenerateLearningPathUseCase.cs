@@ -318,6 +318,7 @@ public sealed class GenerateLearningPathUseCase : IGenerateLearningPathUseCase, 
     private async Task EnrichPlanAsync(DetailedLearningPathDto plan, CancellationToken cancellationToken)
     {
         if (_planEnricher is null) return;
+        using var usageCenter = EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(_tenantContext.CenterId);
         var sessions = plan.Phases.SelectMany(p => p.Weeks).SelectMany(w => w.Sessions).ToList();
         try
         {

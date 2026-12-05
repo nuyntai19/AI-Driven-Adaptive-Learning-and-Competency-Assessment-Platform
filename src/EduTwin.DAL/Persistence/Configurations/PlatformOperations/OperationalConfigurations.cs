@@ -10,6 +10,8 @@ public sealed class PlatformAiCallConfiguration : IEntityTypeConfiguration<Platf
     {
         b.ToTable("platform_ai_calls"); b.HasKey(x => x.CallId);
         b.Property(x => x.CallId).HasColumnName("call_id").HasColumnType("varchar(36)");
+        b.Property(x => x.CenterId).HasColumnName("center_id").HasColumnType("varchar(36)");
+        b.HasIndex(x => new { x.CenterId, x.StartedAt });
         b.Property(x => x.StartedAt).HasColumnName("started_at").HasColumnType("datetime(6)");
         b.Property(x => x.Provider).HasColumnName("provider").HasMaxLength(16);
         b.Property(x => x.Model).HasColumnName("model").HasMaxLength(120);

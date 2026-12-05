@@ -22,6 +22,8 @@ public sealed class ReasoningMicroBatcher(IReasoningBatchExecutor executor, IOpt
         AIAnalysisBatchPartition? partition = null)
     {
         token.ThrowIfCancellationRequested();
+        using var attribution = EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(
+            partition?.CenterId ?? EduTwin.BLL.Platform.Operations.AiUsageCenter.Current);
         if (_options.BatchSize is < 1 or > 5 || _options.MaxImages is < 1 or > 3
             || _options.MaxPendingItems is < 5 or > 1024 || _options.MaxInputCharacters is < 1000 or > 100000
             || _options.BatchWindow <= TimeSpan.Zero || _options.BatchWindow > TimeSpan.FromSeconds(1))
@@ -52,7 +54,7 @@ public sealed class ReasoningMicroBatcher(IReasoningBatchExecutor executor, IOpt
             }
             if (current is null)
             {
-                current = new Group();
+                current = new Group { CenterId = partition.CenterId };
                 _groups[key] = current;
                 _ = FlushAfterWindowAsync(key, current);
             }
@@ -92,6 +94,7 @@ public sealed class ReasoningMicroBatcher(IReasoningBatchExecutor executor, IOpt
         try
         {
             if (active.Length == 0) return;
+            using var usageCenter = EduTwin.BLL.Platform.Operations.AiUsageCenter.Begin(group.CenterId);
             var results = await executor.ExecuteAsync(active.Select(x => x.Item).ToArray(), linked.Token);
             foreach (var item in active)
             {
@@ -135,6 +138,7 @@ public sealed class ReasoningMicroBatcher(IReasoningBatchExecutor executor, IOpt
     private sealed record Partition(AIAnalysisBatchPartition Scope, string Language, string Schema);
     private sealed class Group
     {
+        public Guid CenterId { get; init; }
         public List<Pending> Items { get; } = [];
         public int Images { get; set; }
         public int Characters { get; set; }

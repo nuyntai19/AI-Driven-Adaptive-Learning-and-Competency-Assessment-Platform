@@ -1518,10 +1518,6 @@ namespace EduTwin.DAL.Persistence.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("exam_at");
 
-                    b.Property<DateTime?>("ResultsPublishedAt")
-                        .HasColumnType("datetime(6)")
-                        .HasColumnName("results_published_at");
-
                     b.Property<string>("GradeMismatchReason")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
@@ -1547,6 +1543,10 @@ namespace EduTwin.DAL.Persistence.Migrations
                     b.Property<DateTime?>("PublishedAt")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("published_at");
+
+                    b.Property<DateTime?>("ResultsPublishedAt")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("results_published_at");
 
                     b.Property<ulong>("RowVersion")
                         .IsConcurrencyToken()
@@ -7030,6 +7030,10 @@ namespace EduTwin.DAL.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("cached_tokens");
 
+                    b.Property<string>("CenterId")
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("center_id");
+
                     b.Property<long>("DurationMs")
                         .HasColumnType("bigint")
                         .HasColumnName("duration_ms");
@@ -7095,6 +7099,8 @@ namespace EduTwin.DAL.Persistence.Migrations
                         .HasColumnName("total_tokens");
 
                     b.HasKey("CallId");
+
+                    b.HasIndex("CenterId", "StartedAt");
 
                     b.HasIndex("StartedAt", "Provider", "Model");
 
