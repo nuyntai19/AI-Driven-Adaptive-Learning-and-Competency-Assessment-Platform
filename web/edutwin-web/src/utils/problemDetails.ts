@@ -160,6 +160,7 @@ export function mapSafeOperationalError(
   };
 
   let message = (details.errorCode && messages[details.errorCode]) || fallback;
+  if (details.errorCode === "CONTACT_INVALID" && details.status === 422) message = details.detail || "Hãy kiểm tra lại ngày sinh, email và số điện thoại.";
   if (details.status === 401) message = "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.";
   if (details.status === 403) message = messages.FORBIDDEN_RESOURCE;
   if (details.status === 404) message = messages.RESOURCE_NOT_FOUND;

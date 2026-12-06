@@ -469,7 +469,7 @@ const CenterManagerSubjectListView: React.FC = () => {
               role="alert"
               className={`flex items-start justify-between rounded-xl border p-4 text-sm ${
                 feedback.type === "success"
-                  ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                  ? "border-emerald-400/30 bg-emerald-400/10 text-[color:var(--cm-active-ink,var(--color-emerald-200))]"
                   : "border-rose-400/30 bg-rose-400/10 text-rose-200"
               }`}
             >

@@ -102,6 +102,7 @@ public class CreateTeacherUseCase : ICreateTeacherUseCase
             DisplayName = displayName,
             Status = UserStatus.Active,
             AuthVersion = 1,
+            MustChangePassword = true,
             LastLoginAt = null,
             IsDeleted = false,
             CreatedAt = now,

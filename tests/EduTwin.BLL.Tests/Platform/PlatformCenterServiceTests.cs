@@ -371,6 +371,7 @@ public class PlatformCenterServiceTests : IDisposable
         // Verify user state: password updated, auth_version bumped
         var updatedManager = await _dbContext.Users.IgnoreQueryFilters().FirstAsync(u => u.UserId == managerId);
         Assert.Equal(2u, updatedManager.AuthVersion);
+        Assert.True(updatedManager.MustChangePassword);
         Assert.Equal(2ul, updatedManager.RowVersion);
 
         // Verify refresh token revoked

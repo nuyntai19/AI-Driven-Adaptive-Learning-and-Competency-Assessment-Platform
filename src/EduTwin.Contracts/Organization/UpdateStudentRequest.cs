@@ -7,6 +7,7 @@ namespace EduTwin.Contracts.Organization;
 
 public class UpdateStudentRequest : IValidatableObject
 {
+    public AccountContactUpdate? Contact { get; set; }
     private string _fullName = string.Empty;
     [Required(ErrorMessage = "Họ tên là bắt buộc.")]
     [StringLength(200, ErrorMessage = "Họ tên không được vượt quá 200 ký tự.")]

@@ -135,6 +135,7 @@ public class RefreshUseCase : IRefreshUseCase
                 AccountType = user.RoleName.ToString(),
                 Role = user.RoleName.ToString(),
                 Roles = authorization.Roles,
+                MustChangePassword = user.MustChangePassword,
                 Permissions = authorization.Permissions,
                 AuthorizationVersion = user.AuthVersion
             }

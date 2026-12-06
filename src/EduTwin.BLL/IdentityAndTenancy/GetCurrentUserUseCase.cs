@@ -57,6 +57,7 @@ public class GetCurrentUserUseCase : IGetCurrentUserUseCase
                 u.DisplayName,
                 u.RoleName,
                 u.Status,
+                u.MustChangePassword,
                 u.AuthVersion,
                 CenterId = u.Center != null ? u.Center.CenterId : Guid.Empty,
                 CenterName = u.Center != null ? u.Center.CenterName : string.Empty,
@@ -111,6 +112,7 @@ public class GetCurrentUserUseCase : IGetCurrentUserUseCase
                 Role = user.RoleName.ToString(),
                 Status = user.Status.ToString(),
                 Roles = authorization.Roles,
+                MustChangePassword = user.MustChangePassword,
                 Permissions = authorization.Permissions,
                 AuthorizationVersion = user.AuthVersion
             }

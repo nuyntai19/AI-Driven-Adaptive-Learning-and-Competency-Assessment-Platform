@@ -149,6 +149,7 @@ public class PlatformMeService : IPlatformMeService
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
+        user.MustChangePassword = false;
         user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
         user.AuthVersion++;
         user.RowVersion++;

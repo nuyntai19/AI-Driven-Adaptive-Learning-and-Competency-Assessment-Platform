@@ -1,3 +1,4 @@
+import { AccountIntake, AccountContact, AccountContactEditor, contactDraft } from "../components/centerManager/AccountIntake";
 import React, { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router-dom";
@@ -36,6 +37,7 @@ const STATUS_LABELS: Record<string, string> = {
  * Modern CenterManager Dark Enterprise SaaS view for TeacherListPage
  */
 const CenterManagerTeacherListView: React.FC = () => {
+  const viewer = useAuthStore(state => state.user);
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((state) => state.hasPermission);
 
@@ -63,6 +65,7 @@ const CenterManagerTeacherListView: React.FC = () => {
 
   // Edit modal state
   const [editingTeacher, setEditingTeacher] = useState<TeacherDto | null>(null);
+  const [editContact, setEditContact] = useState(() => contactDraft());
   const [editDisplayName, setEditDisplayName] = useState("");
   const [editSubjectId, setEditSubjectId] = useState("");
   const [editStatus, setEditStatus] = useState<UserStatus>("Active");
@@ -101,7 +104,7 @@ const CenterManagerTeacherListView: React.FC = () => {
   };
 
   const { data, isLoading, isFetching, isError: isListError, error: listError, refetch } = useQuery({
-    queryKey: ["teachers", queryParams.page, queryParams.pageSize, queryParams.search, queryParams.status],
+    queryKey: ["teachers", "manager", viewer?.centerId, viewer?.userId, queryParams.page, queryParams.pageSize, queryParams.search, queryParams.status],
     queryFn: () => organizationApi.listTeachers(queryParams),
   });
 
@@ -167,7 +170,7 @@ const CenterManagerTeacherListView: React.FC = () => {
         showFeedback("conflict", "Dữ liệu giáo viên đã bị thay đổi bởi một phiên làm việc khác. Vui lòng nạp lại dữ liệu.");
       } else {
         const details = extractProblemDetails(error);
-        showFeedback("error", mapSafeOperationalError({ status: details.status, errorCode: details.errorCode }, "Không thể cập nhật thông tin giáo viên."), details.traceId);
+        showFeedback("error", mapSafeOperationalError(error, "Không thể cập nhật thông tin giáo viên."), details.traceId);
       }
     },
   });
@@ -228,6 +231,8 @@ const CenterManagerTeacherListView: React.FC = () => {
 
   const openEditModal = (teacher: TeacherDto) => {
     setEditingTeacher(teacher);
+    setEditContact(contactDraft(teacher));
+    updateMutation.reset();
     setEditDisplayName(teacher.displayName);
     setEditSubjectId(teacher.subjectId || "");
     setEditStatus(teacher.status);
@@ -256,6 +261,7 @@ const CenterManagerTeacherListView: React.FC = () => {
         subjectId: editSubjectId,
         status: editStatus,
         rowVersion: editingTeacher.rowVersion,
+        contact: editContact,
       },
     });
   };
@@ -335,6 +341,9 @@ const CenterManagerTeacherListView: React.FC = () => {
         </span>
       ),
     },
+    { id: "dateOfBirth", header: "Ngày sinh", render: row => <span className="whitespace-nowrap">{row.dateOfBirth?.split("-").reverse().join("/") || "—"}</span> },
+    { id: "email", header: "Email", render: row => row.email || "—" },
+    { id: "phone", header: "Số điện thoại", render: row => <span className="whitespace-nowrap">{row.phone || "—"}</span> },
     {
       id: "status",
       header: "Trạng thái",
@@ -360,7 +369,7 @@ const CenterManagerTeacherListView: React.FC = () => {
       header: "Thao tác",
       align: "right",
       render: (teacher) => (
-        <div className="flex items-center justify-end gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap [&>button]:shrink-0">
           {canReadTeacher && (
             <button
               type="button"
@@ -415,19 +424,7 @@ const CenterManagerTeacherListView: React.FC = () => {
             title="Quản lý Giáo viên"
             description="Quản lý hồ sơ giáo viên, trạng thái tài khoản và phân công giảng dạy trong phạm vi trung tâm."
             actions={
-              canCreateTeacher && (
-                <button
-                  type="button"
-                  id="btn-create-teacher"
-                  onClick={() => {
-                    setIsCreating(true);
-                    setFeedback(null);
-                  }}
-                  className="cm-primary-button"
-                >
-                  + Thêm giáo viên
-                </button>
-              )
+              canCreateTeacher && <AccountIntake kind="teachers" refresh={() => void refetch()} />
             }
           />
 
@@ -449,7 +446,7 @@ const CenterManagerTeacherListView: React.FC = () => {
               role="alert"
               className={`flex items-start justify-between rounded-xl border p-4 text-sm ${
                 feedback.type === "success"
-                  ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                  ? "border-emerald-400/30 bg-emerald-400/10 text-[color:var(--cm-active-ink,var(--color-emerald-200))]"
                   : "border-rose-400/30 bg-rose-400/10 text-rose-200"
               }`}
             >
@@ -679,6 +676,7 @@ const CenterManagerTeacherListView: React.FC = () => {
                 </div>
               }
             >
+              <AccountContact key={viewingTeacherId} kind="teachers" id={viewingTeacherId} />
               {isDetailLoading ? (
                 <div className="py-12 text-center text-sm text-[var(--cm-text-muted)]">
                   Đang tải thông tin giáo viên...
@@ -771,6 +769,7 @@ const CenterManagerTeacherListView: React.FC = () => {
                   {!isLoadingSubjects && !isSubjectsError && !availableSubjects.some((subject) => subject.isActive) && <p className="mt-2 text-sm">Chưa có môn học đang hoạt động. Vui lòng thêm môn học trước.</p>}
                 </div>
 
+                <AccountContactEditor value={editContact} change={setEditContact} disabled={updateMutation.isPending} />
                 <div>
                   <label htmlFor="edit-status" className="block text-xs font-medium text-[var(--cm-text-secondary)]">
                     Trạng thái tài khoản
@@ -788,6 +787,7 @@ const CenterManagerTeacherListView: React.FC = () => {
                   </select>
                 </div>
 
+                {updateMutation.isError && <p role="alert" className="rounded-lg border border-rose-400/40 p-3 text-sm">{mapSafeOperationalError(updateMutation.error, "Không thể cập nhật thông tin giáo viên.")}</p>}
                 <div className="flex justify-end gap-3 pt-4">
                   <button
                     type="button"

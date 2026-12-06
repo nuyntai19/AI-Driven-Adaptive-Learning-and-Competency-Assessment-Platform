@@ -161,11 +161,16 @@ public class ListStudentsUseCase : IListStudentsUseCase
             .Skip((int)offset)
             .Take(query.PageSize);
 
+        // Class rosters use classes.read, not the permission for managing student profiles.
+        var includeContacts = isManager && !query.ClassId.HasValue;
         var dtos = await dataQuery.Select(s => new StudentDto
         {
             StudentId = s.StudentId,
             Username = s.User.Username,
             FullName = s.FullName,
+            DateOfBirth = includeContacts ? s.DateOfBirth : null,
+            Email = includeContacts ? s.User.Email : null,
+            Phone = includeContacts ? s.User.Phone : null,
             GradeLevel = s.GradeLevel,
             Status = s.User.Status.ToString(),
             RowVersion = s.RowVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),

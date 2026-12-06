@@ -61,6 +61,12 @@
   --cm-success: #059669;
   --cm-warning: #d97706;
   --cm-danger: #e11d48;
+  --cm-active-ink: #065f46;
+  --cm-delete-ink: #9f1239;
+  --cm-delete-bg: #fff1f2;
+  --cm-delete-border: #e7a6b2;
+  --cm-delete-hover-ink: #881337;
+  --cm-delete-hover-bg: #ffe4e6;
   --cm-focus: #06b6d4;
   --cm-radius-md: 0.75rem;
   --cm-radius-lg: 1rem;
@@ -130,17 +136,24 @@
   gap: 0.5rem;
   border-radius: var(--cm-radius-md);
   font-weight: 600;
-  border: 1px solid rgba(251, 113, 133, 0.4);
-  background: rgba(251, 113, 133, 0.15);
-  color: #fecdd3;
+  border: 1px solid var(--cm-delete-border, rgba(251, 113, 133, 0.4));
+  background: var(--cm-delete-bg, rgba(251, 113, 133, 0.15));
+  color: var(--cm-delete-ink, #fecdd3);
   padding: 0.625rem 1rem;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
 [data-actor="center-manager"] .cm-danger-button:hover:not(:disabled) {
-  background: rgba(251, 113, 133, 0.28);
+  background: var(--cm-delete-hover-bg, rgba(251, 113, 133, 0.28));
   border-color: rgba(251, 113, 133, 0.6);
-  color: #ffffff;
+  color: var(--cm-delete-hover-ink, #ffffff);
+}
+
+:is([data-actor="center-manager"][data-theme="light"], [data-theme="light"] [data-actor="center-manager"]) .cm-danger-button:disabled {
+  color: #475569;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  opacity: 1;
 }
 
 [data-actor="center-manager"] .cm-danger-button:focus-visible {

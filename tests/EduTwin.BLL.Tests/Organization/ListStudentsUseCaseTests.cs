@@ -90,6 +90,8 @@ public class ListStudentsUseCaseTests
             Username = "student_" + studentId.ToString().Substring(0, 4),
             DisplayName = "Full Name " + studentId.ToString().Substring(0, 4),
             PasswordHash = "hash",
+            Email = $"{studentId:N}@example.test",
+            Phone = "+84911111111",
             RoleName = userRole,
             Status = userStatus,
             AuthVersion = 1,
@@ -104,6 +106,7 @@ public class ListStudentsUseCaseTests
             CenterId = targetCenterId,
             FullName = "Full Name " + studentId.ToString().Substring(0, 4),
             GradeLevel = 10,
+            DateOfBirth = new DateOnly(2010, 5, 6),
             IsDeleted = isDeleted,
             CreatedAt = _fixedTime.UtcDateTime,
             UpdatedAt = _fixedTime.UtcDateTime
@@ -173,6 +176,15 @@ public class ListStudentsUseCaseTests
         Assert.True(result.IsSuccess);
         Assert.Equal(2, result.Data!.Count);
         Assert.Equal(2, result.TotalItems);
+        _mockOwnershipGuard.Setup(g => g.CheckClassAccessAsync(c1, It.IsAny<CancellationToken>())).ReturnsAsync(OwnershipDecision.Allowed);
+        var roster = await sut.ExecuteAsync(new StudentListQuery { ClassId = c1 });
+        var rosterStudent = Assert.Single(roster.Data!);
+        Assert.Null(rosterStudent.Email); Assert.Null(rosterStudent.Phone); Assert.Null(rosterStudent.DateOfBirth);
+        Assert.All(result.Data!, s => {
+            Assert.Equal($"{s.StudentId:N}@example.test", s.Email);
+            Assert.Equal("+84911111111", s.Phone);
+            Assert.Equal(new DateOnly(2010, 5, 6), s.DateOfBirth);
+        });
     }
 
     [Fact]
@@ -201,6 +213,8 @@ public class ListStudentsUseCaseTests
         Assert.True(result.IsSuccess);
         Assert.Single(result.Data!);
         Assert.Equal(s1, result.Data![0].StudentId);
+        var visible = result.Data![0];
+        Assert.Null(visible.Email); Assert.Null(visible.Phone); Assert.Null(visible.DateOfBirth);
     }
 
     [Fact]

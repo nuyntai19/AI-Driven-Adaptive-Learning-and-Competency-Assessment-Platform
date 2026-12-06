@@ -136,6 +136,7 @@ public class UpdateSubjectUseCaseTests
         Assert.NotNull(updatedSubject);
         Assert.Equal("S2", updatedSubject.SubjectCode);
         Assert.Equal(userId, updatedSubject.UpdatedBy);
+        Assert.True(await _dbContext.AuthorizationAuditLogs.AnyAsync(a => a.ActionType == "SubjectUpdated" && a.TargetId == subjectId.ToString() && a.ActorUserId == userId));
         Assert.Equal(new DateTimeOffset(2026, 7, 22, 10, 0, 0, TimeSpan.Zero).UtcDateTime, updatedSubject.UpdatedAt);
         Assert.Equal(originalCreatedBy, updatedSubject.CreatedBy);
         Assert.Equal(originalCreatedAt, updatedSubject.CreatedAt);

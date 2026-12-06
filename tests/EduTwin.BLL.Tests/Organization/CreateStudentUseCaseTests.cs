@@ -14,6 +14,7 @@ using EduTwin.DAL.DigitalTwin;
 using EduTwin.DAL.Persistence;
 using EduTwin.DAL.Persistence.Tenancy;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -123,6 +124,80 @@ public class CreateStudentUseCaseTests
         context.Classes.Add(cls);
         await context.SaveChangesAsync();
         return cls;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CenterImport_PreviewDoesNotWrite_CommitProvisionsTwinRoleAndEnrollment(bool byId)
+    {
+        using var db = CreateContext(Guid.NewGuid().ToString());
+        await SeedCenterAsync(db, _centerId);
+        var cls = await SeedClassAsync(db, _centerId);
+        var create = new CreateStudentUseCase(db, _mockTenantContext.Object, _mockPasswordHasher.Object, _mockTimeProvider.Object, _mockLogger.Object);
+        var authorization = new Mock<IAuthorizationService>();
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<System.Security.Claims.ClaimsPrincipal>(), null, "organization.classes.manage_members")).ReturnsAsync(AuthorizationResult.Success());
+        var controller = new EduTwin.API.Controllers.CenterAccountsController(db, _mockTenantContext.Object, Mock.Of<ICreateTeacherUseCase>(), create, authorization.Object);
+        var row = new EduTwin.API.Controllers.RosterInput("intake.student", "New Student", 10, null, cls.ClassName,
+            new(" Person@Example.com ","0912 345 678",new DateOnly(2010,1,1)));
+        if (byId) {
+            row = row with { Classes = null, ClassIds = [cls.ClassId] };
+            Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.Students(new([row with {Grade = 11}],true),default));
+            Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.Students(new([row with {ClassIds = [Guid.NewGuid()]}],false),default));
+        }
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.Students(new([row],true),default));
+        Assert.False(await db.Users.AnyAsync(u => u.Username == row.Username));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.Students(new([row],false),default));
+        var user = await db.Users.SingleAsync(u => u.Username == row.Username);
+        Assert.Equal("person@example.com",user.Email);
+        Assert.Equal("+84912345678",user.Phone);
+        Assert.True(user.MustChangePassword);
+        Assert.True(await db.StudentTwins.AnyAsync(t=>t.StudentId==user.UserId));
+        Assert.True(await db.UserRoleAssignments.AnyAsync(r=>r.UserId==user.UserId));
+        Assert.True(await db.ClassStudents.AnyAsync(m=>m.StudentId==user.UserId && m.ClassId==cls.ClassId));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.Teachers(new([row with { Username="other",Contact=new(null,"+84912345678",null) }],true),default));
+        _mockTenantContext.Setup(t=>t.Role).Returns("Teacher");
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ForbidResult>(await controller.ReadStudent(user.UserId,default));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewIntakeAccount_MustRotatePasswordBeforeUsingApi(bool teacher)
+    {
+        using var db=CreateContext(Guid.NewGuid().ToString());
+        await SeedCenterAsync(db,_centerId);
+        var cls=await SeedClassAsync(db,_centerId);
+        AccountRoleTestSeed.Add(db,_centerId,UserRole.Teacher,_fixedTime);
+        await db.SaveChangesAsync();
+        var hasher=new PasswordHasher<User>();
+        var createStudent=new CreateStudentUseCase(db,_mockTenantContext.Object,hasher,_mockTimeProvider.Object,_mockLogger.Object);
+        var createTeacher=new CreateTeacherUseCase(db,_mockTenantContext.Object,_mockTimeProvider.Object,hasher);
+        var controller=new EduTwin.API.Controllers.CenterAccountsController(db,_mockTenantContext.Object,createTeacher,createStudent,Mock.Of<IAuthorizationService>(MockBehavior.Strict));
+        var row=new EduTwin.API.Controllers.RosterInput("intake.rotate","QA",10,cls.Subject.SubjectCode,null,new(null,null,null));
+        var batch=new EduTwin.API.Controllers.RosterBatch([row],false);
+        var created=Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(teacher?await controller.Teachers(batch,default):await controller.Students(batch,default));
+        var response=System.Text.Json.JsonSerializer.SerializeToElement(created.Value);
+        var password=response.GetProperty("issued")[0].GetProperty("temporaryPassword").GetString()!;
+        var u=await db.Users.SingleAsync(u=>u.Username==row.Username);
+        Assert.NotEqual(password,u.PasswordHash);
+        _mockTenantContext.Setup(t=>t.Role).Returns(u.RoleName.ToString());
+        _mockTenantContext.Setup(t=>t.UserId).Returns(u.UserId);
+        var version=u.AuthVersion;
+        _mockTenantContext.Setup(t=>t.AuthVersion).Returns(version);
+        var context=new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        context.User=new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([], "test"));
+        context.Request.Path="/api/v1/subjects";
+        var passed=false;
+        var gate=new EduTwin.API.Middleware.AuthorizationVersionMiddleware(_=>{passed=true;return Task.CompletedTask;});
+        await gate.InvokeAsync(context,_mockTenantContext.Object,db);
+        Assert.False(passed);Assert.Equal(403,context.Response.StatusCode);
+        var security=new AccountSecurityService(db,_mockTenantContext.Object,hasher,_mockTimeProvider.Object);
+        var rotated=await security.ChangePasswordAsync(new(){CurrentPassword=password,NewPassword="Different-test-password",ConfirmPassword="Different-test-password"},"test",default);
+        Assert.True(rotated.IsSuccess);Assert.False(u.MustChangePassword);Assert.True(u.AuthVersion>version);
+        _mockTenantContext.Setup(t=>t.AuthVersion).Returns(u.AuthVersion);
+        await gate.InvokeAsync(context,_mockTenantContext.Object,db);
+        Assert.True(passed);
     }
 
     private CreateStudentRequest CreateValidRequest(params Guid[] classIds) => new()
@@ -253,6 +328,7 @@ public class CreateStudentUseCaseTests
         var user = await context.Users.FirstOrDefaultAsync(u => u.UserId == studentId);
         Assert.NotNull(user);
         Assert.Equal(UserRole.Student, user.RoleName);
+        Assert.True(user.MustChangePassword);
 
         var studentTwin = await context.StudentTwins.FirstOrDefaultAsync(st => st.StudentId == studentId);
         Assert.NotNull(studentTwin);

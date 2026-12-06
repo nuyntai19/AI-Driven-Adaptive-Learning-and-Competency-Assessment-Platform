@@ -21,5 +21,6 @@ public class CurrentUserDataDto
     public string Status { get; set; } = string.Empty;
     public IReadOnlyList<AuthorizationRoleSummaryDto> Roles { get; set; } = [];
     public IReadOnlyList<string> Permissions { get; set; } = [];
+    public bool MustChangePassword { get; set; }
     public uint AuthorizationVersion { get; set; }
 }

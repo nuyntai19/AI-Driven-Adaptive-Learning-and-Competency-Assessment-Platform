@@ -130,6 +130,7 @@ public class CreateTeacherUseCaseTests : IDisposable
         Assert.Equal("New Teacher", userInDb.DisplayName);
         Assert.Equal(UserRole.Teacher, userInDb.RoleName);
         Assert.Equal(UserStatus.Active, userInDb.Status);
+        Assert.True(userInDb.MustChangePassword);
         Assert.Equal(1u, userInDb.AuthVersion);
         Assert.Null(userInDb.LastLoginAt);
         Assert.False(userInDb.IsDeleted);

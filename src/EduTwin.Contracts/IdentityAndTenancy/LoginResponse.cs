@@ -23,6 +23,7 @@ public class UserDto
     public required string Role { get; set; }
     public required IReadOnlyList<AuthorizationRoleSummaryDto> Roles { get; set; }
     public required IReadOnlyList<string> Permissions { get; set; }
+    public bool MustChangePassword { get; set; }
     public required uint AuthorizationVersion { get; set; }
 }
 

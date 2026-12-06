@@ -244,6 +244,9 @@ public class TeachersController : ControllerBase
     public async Task<IActionResult> UpdateTeacher([FromRoute] Guid teacherId, [FromBody] UpdateTeacherRequest request, CancellationToken cancellationToken)
     {
         var result = await _updateTeacherUseCase.ExecuteAsync(teacherId, request, cancellationToken);
+        if (result.ErrorCode == ErrorCodes.ContactInvalid)
+            return UnprocessableEntity(new ProblemDetails { Status = 422, Title = "Thông tin liên hệ không hợp lệ",
+                Detail = result.ErrorMessage, Extensions = { ["errorCode"] = ErrorCodes.ContactInvalid } });
 
         if (result.IsSuccess)
         {

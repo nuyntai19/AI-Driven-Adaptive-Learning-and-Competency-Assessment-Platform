@@ -195,6 +195,7 @@ public class UpdateTeacherUseCaseTests
         Assert.Equal(actualRowVersion + 1, updatedTeacher.RowVersion);
         Assert.Equal(newTime.UtcDateTime, updatedTeacher.UpdatedAt);
         Assert.Equal(_managerId, updatedTeacher.UpdatedBy);
+        Assert.True(await dbContext.AuthorizationAuditLogs.AnyAsync(a => a.ActionType == "TeacherUpdated" && a.TargetUserId == teacherId && a.ActorUserId == _managerId));
         Assert.Equal(newTime.UtcDateTime, updatedTeacher.User!.UpdatedAt);
         Assert.Equal(_managerId, updatedTeacher.User.UpdatedBy);
         Assert.Equal("teacher", updatedTeacher.User.Username); // unchanged

@@ -1,3 +1,4 @@
+import { AccountIntake, AccountContact, AccountContactEditor, contactDraft } from "../components/centerManager/AccountIntake";
 import React, { useEffect, useMemo, useState } from "react";
 import { StudentClassAssignment } from "../components/StudentClassAssignment";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -40,6 +41,7 @@ const STATUS_LABELS: Record<string, string> = {
  * Modern CenterManager Dark Enterprise SaaS view for StudentListPage
  */
 const CenterManagerStudentListView: React.FC = () => {
+  const viewer = useAuthStore(state => state.user);
   const queryClient = useQueryClient();
   const hasPermission = useAuthStore((state) => state.hasPermission);
 
@@ -96,6 +98,7 @@ const CenterManagerStudentListView: React.FC = () => {
 
   // Edit modal state
   const [editingStudent, setEditingStudent] = useState<StudentDto | null>(null);
+  const [editContact, setEditContact] = useState(() => contactDraft());
   const [editFullName, setEditFullName] = useState("");
   const [editGradeLevel, setEditGradeLevel] = useState<number>(10);
   const [editStatus, setEditStatus] = useState<UserStatus>("Active");
@@ -132,7 +135,7 @@ const CenterManagerStudentListView: React.FC = () => {
   };
 
   const { data, isLoading, isFetching, isError: isListError, error: listError, refetch } = useQuery({
-    queryKey: ["students", queryParams.page, queryParams.pageSize, queryParams.search, queryParams.status, queryParams.gradeLevel],
+    queryKey: ["students", "manager", viewer?.centerId, viewer?.userId, queryParams.page, queryParams.pageSize, queryParams.search, queryParams.status, queryParams.gradeLevel],
     queryFn: () => organizationApi.listStudents(queryParams),
   });
 
@@ -190,6 +193,7 @@ const CenterManagerStudentListView: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["students"] });
+      queryClient.invalidateQueries({ queryKey: ["studentDetail"] });
       setEditingStudent(null);
       showFeedback("success", "Đã cập nhật thông tin học viên thành công.");
     },
@@ -257,6 +261,7 @@ const CenterManagerStudentListView: React.FC = () => {
   const openEditModal = (student: StudentDto) => {
     updateMutation.reset();
     setEditingStudent(student);
+    setEditContact(contactDraft(student));
     setEditFullName(student.fullName);
     setEditGradeLevel(student.gradeLevel);
     setEditStatus(student.status);
@@ -280,6 +285,7 @@ const CenterManagerStudentListView: React.FC = () => {
         gradeLevel: editGradeLevel,
         status: editStatus,
         rowVersion: editingStudent.rowVersion,
+        contact: editContact,
       },
     });
   };
@@ -375,6 +381,9 @@ const CenterManagerStudentListView: React.FC = () => {
         </span>
       ),
     },
+    { id: "dateOfBirth", header: "Ngày sinh", render: row => <span className="whitespace-nowrap">{row.dateOfBirth?.split("-").reverse().join("/") || "—"}</span> },
+    { id: "email", header: "Email", render: row => row.email || "—" },
+    { id: "phone", header: "Số điện thoại", render: row => <span className="whitespace-nowrap">{row.phone || "—"}</span> },
     {
       id: "status",
       header: "Trạng thái",
@@ -454,19 +463,7 @@ const CenterManagerStudentListView: React.FC = () => {
             title="Quản lý Học viên"
             description="Quản lý hồ sơ học viên, phân khối lớp, trạng thái tài khoản và mục tiêu điểm số môn học (Digital Twin)."
             actions={
-              canCreateStudent && (
-                <button
-                  type="button"
-                  id="btn-create-student"
-                  onClick={() => {
-                    setIsCreating(true);
-                    setFeedback(null);
-                  }}
-                  className="cm-primary-button"
-                >
-                  + Thêm học viên
-                </button>
-              )
+              canCreateStudent && <AccountIntake kind="students" refresh={() => void refetch()} />
             }
           />
 
@@ -488,7 +485,7 @@ const CenterManagerStudentListView: React.FC = () => {
               role="alert"
               className={`flex items-start justify-between rounded-xl border p-4 text-sm ${
                 feedback.type === "success"
-                  ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                  ? "border-emerald-400/30 bg-emerald-400/10 text-[color:var(--cm-active-ink,var(--color-emerald-200))]"
                   : "border-rose-400/30 bg-rose-400/10 text-rose-200"
               }`}
             >
@@ -615,7 +612,7 @@ const CenterManagerStudentListView: React.FC = () => {
                     temporaryPassword: createPassword,
                     fullName: createFullName.trim(),
                     gradeLevel: createGradeLevel,
-                    classIds: createClassIds,
+                    classIds: hasPermission(permissions.classesManageMembers) ? createClassIds : [],
                   });
                 }}
                 className="space-y-4"
@@ -687,7 +684,8 @@ const CenterManagerStudentListView: React.FC = () => {
                   </select>
                 </div>
 
-                {classesData?.data && classesData.data.length > 0 && (
+                {!hasPermission(permissions.classesManageMembers) && <p>Bạn có thể tạo hồ sơ chưa xếp lớp. Gán lớp cần quyền quản lý thành viên lớp.</p>}
+                {hasPermission(permissions.classesManageMembers) && classesData?.data && classesData.data.length > 0 && (
                   <div>
                     <label className="block text-xs font-medium text-[var(--cm-text-secondary)] mb-1">
                       Gán vào lớp học ban đầu
@@ -757,6 +755,7 @@ const CenterManagerStudentListView: React.FC = () => {
                 </div>
               }
             >
+              <AccountContact key={viewingStudentId} kind="students" id={viewingStudentId} />
               {isDetailLoading ? (
                 <div className="py-12 text-center text-sm text-[var(--cm-text-muted)]">
                   Đang tải thông tin chi tiết học viên...
@@ -820,18 +819,7 @@ const CenterManagerStudentListView: React.FC = () => {
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--cm-cyan)]">
                         Mục tiêu điểm số môn học (Digital Twin) ({studentDetail.subjectGoals?.length || 0})
                       </h3>
-                      {canManageSubjectGoals && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGoalStudentId(studentDetail.studentId);
-                            setGoalStudentName(`${studentDetail.fullName} (@${studentDetail.username})`);
-                          }}
-                          className="cm-secondary-button h-7 px-2 text-xs text-cyan-300 hover:text-cyan-200"
-                        >
-                          Thiết lập mục tiêu
-                        </button>
-                      )}
+
                     </div>
 
                     {!studentDetail.subjectGoals || studentDetail.subjectGoals.length === 0 ? (
@@ -920,6 +908,7 @@ const CenterManagerStudentListView: React.FC = () => {
                   </select>
                 </div>
 
+                <AccountContactEditor value={editContact} change={setEditContact} disabled={updateMutation.isPending} />
                 <div>
                   <label htmlFor="edit-student-status" className="block text-xs font-medium text-[var(--cm-text-secondary)]">
                     Trạng thái tài khoản
@@ -1447,7 +1436,7 @@ const LegacyStudentListPage: React.FC = () => {
                     temporaryPassword: createPassword,
                     fullName: createFullName.trim(),
                     gradeLevel: createGradeLevel,
-                    classIds: createClassIds,
+                    classIds: hasPermission(permissions.classesManageMembers) ? createClassIds : [],
                   });
                 }}
                 className="space-y-4"
@@ -1519,7 +1508,8 @@ const LegacyStudentListPage: React.FC = () => {
                   </select>
                 </div>
 
-                {classesData?.data && classesData.data.length > 0 && (
+                {!hasPermission(permissions.classesManageMembers) && <p>Bạn có thể tạo hồ sơ chưa xếp lớp. Gán lớp cần quyền quản lý thành viên lớp.</p>}
+                {hasPermission(permissions.classesManageMembers) && classesData?.data && classesData.data.length > 0 && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Gán vào lớp học ban đầu</label>
                     <div className="max-h-36 overflow-y-auto border border-gray-200 rounded-md p-2 space-y-1">
@@ -1737,6 +1727,7 @@ const LegacyStudentListPage: React.FC = () => {
                     <option value={12}>Khối 12</option>
                   </select>
                 </div>
+
 
                 <div>
                   <label htmlFor="edit-student-status" className="block text-sm font-medium text-gray-700">

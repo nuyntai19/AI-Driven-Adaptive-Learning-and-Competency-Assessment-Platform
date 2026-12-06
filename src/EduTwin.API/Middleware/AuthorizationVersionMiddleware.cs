@@ -30,11 +30,18 @@ public sealed class AuthorizationVersionMiddleware(RequestDelegate next)
             var currentVersion = await dbContext.Users
                 .AsNoTracking()
                 .Where(user => user.UserId == userId.Value)
-                .Select(user => (uint?)user.AuthVersion)
+                .Select(user => new { user.AuthVersion, user.MustChangePassword })
                 .SingleOrDefaultAsync(context.RequestAborted);
-            if (currentVersion is null || currentVersion.Value != tokenVersion.Value)
+            if (currentVersion is null || currentVersion.AuthVersion != tokenVersion.Value)
             {
                 await WriteStaleResponseAsync(context);
+                return;
+            }
+            var path = context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant();
+            if (currentVersion.MustChangePassword && path is not ("/api/v1/auth/me" or "/api/v1/auth/login" or "/api/v1/auth/logout" or "/api/v1/auth/refresh" or "/api/v1/account/me/security" or "/api/v1/account/me/change-password"))
+            {
+                context.Response.StatusCode = 403;
+                await context.Response.WriteAsJsonAsync(new { errorCode = "PASSWORD_CHANGE_REQUIRED", detail = "Hãy đổi mật khẩu tạm trước khi tiếp tục." });
                 return;
             }
         }

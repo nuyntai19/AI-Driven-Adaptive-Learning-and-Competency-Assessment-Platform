@@ -105,6 +105,11 @@ public class UserConfiguration : IEntityTypeConfiguration<IdentityAndTenancy.Use
         builder.HasAlternateKey(u => new { u.CenterId, u.UserId, u.RoleName })
             .HasName("ux_users_center_id_user_id_role_name");
 
+        builder.Property(u => u.Email).HasColumnName("email").HasMaxLength(254);
+        builder.Property(u => u.Phone).HasColumnName("phone").HasMaxLength(16);
+        builder.Property(u => u.MustChangePassword).HasColumnName("must_change_password").HasDefaultValue(false);
+        builder.HasIndex(u => new { u.CenterId, u.Email }).IsUnique().HasDatabaseName("ux_users_center_email");
+        builder.HasIndex(u => new { u.CenterId, u.Phone }).IsUnique().HasDatabaseName("ux_users_center_phone");
         // Indexes
         builder.HasIndex(u => new { u.CenterId, u.Username })
             .IsUnique()

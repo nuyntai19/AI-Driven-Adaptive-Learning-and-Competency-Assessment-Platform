@@ -163,6 +163,7 @@ public class ResetAccountPasswordUseCase : IResetAccountPasswordUseCase
         var managerId = _tenantContext.UserId.Value;
 
         user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+        user.MustChangePassword = true;
         user.AuthVersion = checked(user.AuthVersion + 1);
         user.UpdatedAt = now;
         user.UpdatedBy = managerId;

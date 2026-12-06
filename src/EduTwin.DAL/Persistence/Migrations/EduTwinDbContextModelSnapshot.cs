@@ -5520,6 +5520,11 @@ namespace EduTwin.DAL.Persistence.Migrations
                         .HasColumnType("VARCHAR(200)")
                         .HasColumnName("display_name");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)")
+                        .HasColumnName("email");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TINYINT(1)")
@@ -5530,10 +5535,21 @@ namespace EduTwin.DAL.Persistence.Migrations
                         .HasColumnType("DATETIME(6)")
                         .HasColumnName("last_login_at");
 
+                    b.Property<bool>("MustChangePassword")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("must_change_password");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("VARCHAR(500)")
                         .HasColumnName("password_hash");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("phone");
 
                     b.Property<string>("RoleName")
                         .IsRequired()
@@ -5573,6 +5589,14 @@ namespace EduTwin.DAL.Persistence.Migrations
 
                     b.HasAlternateKey("CenterId", "UserId", "RoleName")
                         .HasName("ux_users_center_id_user_id_role_name");
+
+                    b.HasIndex("CenterId", "Email")
+                        .IsUnique()
+                        .HasDatabaseName("ux_users_center_email");
+
+                    b.HasIndex("CenterId", "Phone")
+                        .IsUnique()
+                        .HasDatabaseName("ux_users_center_phone");
 
                     b.HasIndex("CenterId", "Username")
                         .IsUnique()
@@ -6891,6 +6915,9 @@ namespace EduTwin.DAL.Persistence.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("VARCHAR(36)")
                         .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("DateOfBirth")
+                        .HasColumnType("date");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("DATETIME(6)")

@@ -171,7 +171,7 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-xl">🛡️</span>
             <h3 id="platform-security-modal-title" className="text-lg font-bold text-gray-900 dark:text-white">
-              {modalTitle}
+              {user?.mustChangePassword ? "Đổi mật khẩu tạm trước khi tiếp tục" : modalTitle}
             </h3>
           </div>
           <button
@@ -253,6 +253,7 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
         </form>
 
         {/* Revoke All Sessions Form */}
+        {!user?.mustChangePassword && (
         <div className="border-t border-gray-200 dark:border-gray-700 pt-4 space-y-3">
           <h4 className="text-xs font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
             Thu Hồi Toàn Bộ Phiên Đăng Nhập
@@ -283,7 +284,7 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </div>)}
       </div>
     </div>
   );

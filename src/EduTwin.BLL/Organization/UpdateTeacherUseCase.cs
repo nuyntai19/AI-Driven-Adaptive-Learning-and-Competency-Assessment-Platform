@@ -111,6 +111,16 @@ public class UpdateTeacherUseCase : IUpdateTeacherUseCase
         // Set original value for EF optimistic concurrency
         _dbContext.Entry(teacher).Property(t => t.RowVersion).OriginalValue = parsedRowVersion;
 
+        if (request.Contact is { } contact)
+        {
+            var (email, phone, error) = CenterContactPolicy.Normalize(contact.Email, contact.Phone, contact.DateOfBirth);
+            error ??= await CenterContactPolicy.Conflict(_dbContext, _tenantContext.CenterId, teacherId, email, phone, cancellationToken);
+            if (error != null) return UpdateTeacherResult.Failure(ErrorCodes.ContactInvalid, error);
+            teacher.User!.Email = email;
+            teacher.User.Phone = phone;
+            teacher.DateOfBirth = contact.DateOfBirth;
+        }
+
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var managerId = _tenantContext.UserId;
 
@@ -123,6 +133,7 @@ public class UpdateTeacherUseCase : IUpdateTeacherUseCase
         teacher.Department = subject.SubjectName;
         teacher.UpdatedAt = now;
         teacher.UpdatedBy = managerId;
+        OrganizationEditAudit.Stage(_dbContext, teacher.CenterId, managerId!.Value, "Teacher", teacherId, now);
 
         try
         {
@@ -132,6 +143,12 @@ public class UpdateTeacherUseCase : IUpdateTeacherUseCase
         {
             _dbContext.ChangeTracker.Clear();
             return UpdateTeacherResult.Failure(ErrorCodes.ConcurrencyConflict);
+        }
+
+        catch (DbUpdateException ex) when (request.Contact != null && ex.InnerException?.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            _dbContext.ChangeTracker.Clear();
+            return UpdateTeacherResult.Failure(ErrorCodes.ContactInvalid, "Email hoặc số điện thoại đã được sử dụng trong trung tâm.");
         }
 
         var classCount = await _dbContext.Classes

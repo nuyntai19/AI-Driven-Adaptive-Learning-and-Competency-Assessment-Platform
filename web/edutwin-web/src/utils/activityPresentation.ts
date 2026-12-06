@@ -1,5 +1,6 @@
 export const activitySourceLabels: Record<string, string> = { Audit: "Nhật ký thay đổi", Assessment: "Nộp bài và phân tích", TeacherReview: "Giáo viên đánh giá", ReviewRequest: "Yêu cầu xem xét", Curriculum: "Giáo trình của lớp", Business: "Cập nhật hệ thống" };
 export const activityActionLabels: Record<string, string> = {
+  TeacherUpdated: "Chỉnh sửa hồ sơ giáo viên", StudentUpdated: "Chỉnh sửa hồ sơ học sinh", SubjectUpdated: "Chỉnh sửa môn học",
   ExamResultsPublished: "Công bố kết quả kỳ thi",
   AssignmentResultApproved: "Chốt kết quả bài tập", AssignmentResultReopened: "Mở lại kết quả để xem xét", AssignmentQuestionVoided: "Loại câu lỗi khỏi bài tập",
   ClassArchived: "Lưu trữ lớp học", ClassReopened: "Mở lại lớp học", ClassUpdated: "Cập nhật lớp học", ClassTeacherChanged: "Đổi giáo viên phụ trách", ClassWorkHandover: "Tiếp nhận công việc của lớp",
@@ -12,6 +13,8 @@ export const activityActionLabels: Record<string, string> = {
   CenterCreated: "Tạo trung tâm", CenterStatusUpdated: "Đổi trạng thái trung tâm", CenterMetadataUpdated: "Cập nhật thông tin trung tâm", CenterManagerPasswordReset: "Đặt lại mật khẩu quản lý", CenterManagerCreated: "Tạo tài khoản quản lý", CenterPrimaryManagerChanged: "Đổi quản lý chính", PlatformAdminPasswordChanged: "Đổi mật khẩu quản trị", PlatformAdminSessionsRevoked: "Thu hồi phiên quản trị",
 };
 const descriptions: Record<string, string> = {
+  TeacherPasswordReset: "Quản lý đã đặt lại mật khẩu. Giáo viên phải đổi mật khẩu khi đăng nhập tiếp theo.",
+  StudentPasswordReset: "Quản lý đã đặt lại mật khẩu. Học sinh phải đổi mật khẩu khi đăng nhập tiếp theo.",
   AssignmentSubmitted: "Học sinh đã nộp toàn bài. Phân tích và kết quả giáo viên duyệt được ghi nhận riêng.",
   AttemptSubmitted: "Câu trả lời đã được lưu vào hệ thống, gồm cả câu chủ động bỏ qua nếu có.",
   AIAnalysisCompleted: "Đã lưu kết quả phân tích cho câu trả lời. Đây chưa phải xác nhận điểm cuối của giáo viên.",
@@ -28,6 +31,7 @@ const descriptions: Record<string, string> = {
 export function activityTitle(action: string): string { return activityActionLabels[action] ?? "Cập nhật được ghi nhận"; }
 export function activityDescription(action: string): string { return descriptions[action] ?? "Thay đổi này được ghi nhận từ nguồn lịch sử thật. Xem chi tiết trong phạm vi được cấp quyền."; }
 export function activityTargetLabel(type: string): string {
+  if (type === "Subject") return "Môn học";
   return ({ StudentAssignmentResult: "Kết quả bài tập", Attempt: "Bài làm của học sinh", Class: "Lớp học", Curriculum: "Giáo trình", KnowledgeNode: "Chủ đề kiến thức", KnowledgeEdge: "Liên kết kiến thức", AdministrativeMetadata: "Thông báo hoặc cập nhật hệ thống", NotificationDispatch: "Lượt phân phối thông báo", User: "Tài khoản", Teacher: "Giáo viên", Student: "Học sinh", CenterManager: "Quản lý trung tâm", Center: "Trung tâm", AuthorizationRole: "Vai trò", UserRoleAssignment: "Phân quyền tài khoản" } as Record<string, string>)[type] ?? "Đối tượng trong phạm vi của bạn";
 }
 export function activityStatus(value: string | null): string {

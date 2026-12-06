@@ -13,6 +13,9 @@ public class User : IMutableTenantAggregate
     public UserStatus Status { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public uint AuthVersion { get; set; }
+    public bool MustChangePassword { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
 
     // IMutableTenantAggregate fields
     public Guid CenterId { get; set; }

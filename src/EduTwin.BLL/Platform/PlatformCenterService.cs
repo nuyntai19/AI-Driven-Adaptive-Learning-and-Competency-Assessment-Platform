@@ -973,6 +973,7 @@ public class PlatformCenterService : IPlatformCenterService
             var now = _timeProvider.GetUtcNow().UtcDateTime;
 
             user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
+            user.MustChangePassword = true;
             user.RowVersion++;
             user.AuthVersion++; // Invalidate active JWT sessions
             user.UpdatedAt = now;

@@ -20,6 +20,12 @@ public class TeacherConfiguration : IEntityTypeConfiguration<Organization.Teache
             .HasColumnName("department")
             .HasColumnType("VARCHAR(150)");
 
+        builder.Property(t => t.DateOfBirth)
+            .HasColumnType("date")
+            .HasConversion(
+                d => d.HasValue ? d.Value.ToDateTime(TimeOnly.MinValue) : (DateTime?)null,
+                d => d.HasValue ? DateOnly.FromDateTime(d.Value) : (DateOnly?)null);
+
         builder.Property(t => t.Bio)
             .HasColumnName("bio")
             .HasColumnType("VARCHAR(500)");

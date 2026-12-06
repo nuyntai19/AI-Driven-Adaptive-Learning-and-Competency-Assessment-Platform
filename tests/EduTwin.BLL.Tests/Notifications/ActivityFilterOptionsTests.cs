@@ -31,6 +31,9 @@ public sealed class ActivityFilterOptionsTests
         var now = DateTime.UtcNow; var assignment = Guid.NewGuid(); var otherAssignment = Guid.NewGuid(); var otherClass = Guid.NewGuid();
         await using (var db = f.Context(teacher))
         {
+            // Use a normal username; the shared fixture's 32 hex digits are deliberately
+            // redacted by the journal's secret-like text filter.
+            (await db.Users.SingleAsync(u => u.UserId == teacher.UserId)).Username = "teacher.audit";
             db.Classes.Add(new() { CenterId = teacher.CenterId, ClassId = otherClass, TeacherId = Guid.NewGuid(), SubjectId = Guid.NewGuid(),
                 ClassName = "Another teacher's class", AcademicYear = "2026", CreatedAt = now, UpdatedAt = now });
             foreach (var (id, classId) in new[] { (assignment, f.ClassId), (otherAssignment, otherClass) })
@@ -68,6 +71,9 @@ public sealed class ActivityFilterOptionsTests
         var firstPage = (await service.ListAsync(new(), default)).Data!;
         Assert.DoesNotContain(firstPage.Items, item => item.Action == "TeacherPasswordReset");
         var managerOptions = (await service.FilterOptionsAsync(default)).Data!;
+        var reset = Assert.Single((await service.ListAsync(new() { Source = "Audit", Action = "TeacherPasswordReset" }, default)).Data!.Items);
+        Assert.Equal("Teacher (@teacher.audit)", reset.TargetLabel);
+        Assert.Equal(teacher.UserId.ToString(), reset.TargetId);
         Assert.Equal(new HashSet<ActivityFilterOption> {
             new("Audit", "ClassUpdated"), new("Audit", "TeacherPasswordReset"), new("Business", "AssignmentCreated") }, managerOptions.ToHashSet());
         foreach (var option in teacherOptions)

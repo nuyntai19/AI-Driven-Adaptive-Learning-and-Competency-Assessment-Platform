@@ -113,6 +113,7 @@ public class UpdateSubjectUseCase : IUpdateSubjectUseCase
         subject.IsActive = request.IsActive!.Value;
         subject.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
         subject.UpdatedBy = _tenantContext.UserId.Value;
+        EduTwin.BLL.Organization.OrganizationEditAudit.Stage(_dbContext, centerId, _tenantContext.UserId.Value, "Subject", subjectId, subject.UpdatedAt);
 
         _dbContext.Entry(subject).Property(x => x.RowVersion).OriginalValue = requestRowVersion;
 

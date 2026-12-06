@@ -216,6 +216,7 @@ public class UpdateStudentUseCaseTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Updated Name", result.Data!.FullName);
+        Assert.True(await context.AuthorizationAuditLogs.AnyAsync(a => a.ActionType == "StudentUpdated" && a.TargetUserId == student.StudentId && a.ActorUserId == _mockTenantContext.Object.UserId));
     }
 
     [Fact]

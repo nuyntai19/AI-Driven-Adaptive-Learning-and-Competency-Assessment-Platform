@@ -115,6 +115,7 @@ public class CreateStudentUseCase : ICreateStudentUseCase
             RoleName = UserRole.Student,
             Status = UserStatus.Active,
             AuthVersion = 1,
+            MustChangePassword = true,
             DisplayName = request.FullName,
             CreatedAt = now,
             UpdatedAt = now,
@@ -165,7 +166,7 @@ public class CreateStudentUseCase : ICreateStudentUseCase
         if (!await NewAccountRoleProvisioning.AddAsync(_dbContext, user, actorId, now, cancellationToken))
             return CreateStudentResult.Failure(ErrorCodes.ValidationFailed);
 
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = _dbContext.Database.CurrentTransaction == null ? await _dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
         try
         {
             _dbContext.Users.Add(user);
@@ -176,11 +177,11 @@ public class CreateStudentUseCase : ICreateStudentUseCase
             foreach (var membership in classStudents)
                 await Assignments.ClassExamEnrollment.StageAsync(_dbContext, centerId, membership.ClassId, new[] { student.StudentId }, now, cancellationToken, actorId);
             await _dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction != null) await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction != null) await transaction.RollbackAsync(cancellationToken);
             _dbContext.ChangeTracker.Clear();
 
             // Re-check for duplicate username
@@ -192,7 +193,7 @@ public class CreateStudentUseCase : ICreateStudentUseCase
         }
         catch
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction != null) await transaction.RollbackAsync(cancellationToken);
             throw;
         }
 

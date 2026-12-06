@@ -6,6 +6,7 @@ import { logout } from "../auth/authApi";
 import { permissions } from "../auth/permissions";
 import { CenterManagerThemeScope } from "../components/centerManager";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { PlatformSecurityModal } from "../components/PlatformSecurityModal";
 import { NotificationBell } from "../components/notifications/NotificationBell";
 import { useAuthStore } from "../stores/authStore";
 import { useModalAccessibility } from "../utils/useModalAccessibility";
@@ -89,6 +90,7 @@ export function CenterManagerLayout() {
   const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -240,6 +242,9 @@ export function CenterManagerLayout() {
                       <p className="truncate text-xs text-[var(--cm-text-muted)]">@{user?.username}</p>
                       <p className="mt-1 truncate text-xs text-cyan-500 dark:text-cyan-300">{user?.roles[0]?.roleName ?? "Quản lý trung tâm"}</p>
                     </div>
+                    <button role="menuitem" type="button" className="cm-focus-ring mt-1 w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--cm-surface-muted)]" onClick={() => { setProfileOpen(false); setSecurityOpen(true); }}>
+                      Đổi mật khẩu của tôi
+                    </button>
                     <button role="menuitem" type="button" className="cm-focus-ring mt-1 w-full rounded-lg px-3 py-2 text-left text-sm text-[var(--cm-text-secondary)] hover:bg-[var(--cm-surface-muted)] hover:text-[var(--cm-text)]" onClick={handleLogout} disabled={loggingOut}>
                       {loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
                     </button>
@@ -254,6 +259,7 @@ export function CenterManagerLayout() {
           </main>
         </div>
       </div>
+      {securityOpen && <PlatformSecurityModal isOpen onClose={() => { setSecurityOpen(false); profileButtonRef.current?.focus(); }} />}
     </CenterManagerThemeScope>
   );
 }

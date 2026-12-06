@@ -65,7 +65,7 @@ public sealed class ActivityService(EduTwinDbContext db, ITenantContext tenant)
                     ? db.Assignments.Any(s => a.TargetId.StartsWith(s.AssignmentId.ToString()) && db.Classes.Any(c => c.ClassId == s.ClassId && c.TeacherId == user))
                     : a.ActorUserId == user && (a.TargetType == "Curriculum" || a.TargetType == "KnowledgeNode" || a.TargetType == "KnowledgeEdge" || a.TargetType == "Class"));
         }
-        else if (Manager) audit = audit.Where(a => a.TargetType == "Class" || a.TargetType == "Curriculum" || a.TargetType == "KnowledgeNode" || a.TargetType == "KnowledgeEdge" ||
+        else if (Manager) audit = audit.Where(a => a.TargetType == "Class" || a.TargetType == "Subject" || a.TargetType == "Curriculum" || a.TargetType == "KnowledgeNode" || a.TargetType == "KnowledgeEdge" ||
             a.TargetType == "User" || a.TargetType == "Teacher" || a.TargetType == "Student" || a.TargetType == "AuthorizationRole" || a.TargetType == "UserRoleAssignment" || a.TargetType == "Center" || a.TargetType == "NotificationDispatch");
         else if (Platform) audit = audit.Where(a => db.Centers.Any(c => c.CenterId == a.CenterId && c.CenterCode == "PLATFORM") &&
             (a.TargetType == "Center" || a.TargetType == "User" || a.TargetType == "CenterManager" || a.TargetType == "AuthorizationRole" || a.TargetType == "NotificationDispatch"));
@@ -203,6 +203,23 @@ public sealed class ActivityService(EduTwinDbContext db, ITenantContext tenant)
             if (Teacher) classes = classes.Where(c => c.TeacherId == tenant.UserId);
             else if (Student) classes = classes.Where(c => db.ClassStudents.Any(m => m.ClassId == c.ClassId && m.StudentId == tenant.UserId));
             foreach (var item in await classes.Select(c => new { c.ClassId, c.ClassName }).ToArrayAsync(ct)) labels["Class:" + item.ClassId] = item.ClassName;
+        }
+        if (Manager)
+        {
+            var accounts = rows.Where(r => r.Source == "Audit" && r.Action is "TeacherPasswordReset" or "StudentPasswordReset" or "TeacherUpdated" or "StudentUpdated")
+                .Select(r => (Row: r, Id: Guid.TryParse(r.TargetId, out var id) ? id : Guid.Empty)).ToArray();
+            if (accounts.Length > 0)
+            {
+                var users = db.Users.AsNoTracking().Where(u => u.CenterId == tenant.CenterId)
+                    .Where(NotificationRecipientScope.Matches(accounts.Select(a => a.Id).Distinct().ToArray()));
+                var names = await users.ToDictionaryAsync(u => u.UserId, u => u.DisplayName + " (@" + u.Username + ")", ct);
+                foreach (var (row, id) in accounts)
+                    if (names.TryGetValue(id, out var name)) labels[row.TargetType + ":" + row.TargetId] = name;
+            }
+            var subjects = rows.Where(r => r.TargetType == "Subject").Select(r => Guid.TryParse(r.TargetId, out var id) ? id : Guid.Empty).Distinct().ToArray();
+            if (subjects.Length > 0)
+                foreach (var s in await NotificationRecipientScope.WhereIds(db.Subjects.AsNoTracking().Where(s => s.CenterId == tenant.CenterId), s => s.SubjectId, subjects)
+                    .Select(s => new { s.SubjectId, s.SubjectName }).ToArrayAsync(ct)) labels["Subject:" + s.SubjectId] = s.SubjectName;
         }
         if (!Student && !Teacher) return labels;
         var assignmentIds = rows.Where(r => r.TargetType == "StudentAssignmentResult").Select(r => Guid.TryParse(r.TargetId.Split(':')[0], out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).Distinct().ToArray();

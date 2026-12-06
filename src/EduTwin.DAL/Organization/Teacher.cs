@@ -10,6 +10,7 @@ public class Teacher : IMutableTenantAggregate
     public Subject? Subject { get; set; }
     public string? Department { get; set; }
     public string? Bio { get; set; }
+    public DateOnly? DateOfBirth { get; set; }
 
     // IMutableTenantAggregate fields
     public Guid CenterId { get; set; }

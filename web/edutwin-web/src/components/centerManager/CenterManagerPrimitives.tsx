@@ -53,7 +53,7 @@ interface MetricCardProps {
 
 export function MetricCard({ label, value, icon, supportingText, trend }: MetricCardProps) {
   const trendTone = trend?.tone === "positive"
-    ? "text-emerald-300"
+    ? "text-[color:var(--cm-active-ink,var(--color-emerald-300))]"
     : trend?.tone === "negative"
       ? "text-rose-300"
       : "text-[var(--cm-text-secondary)]";
@@ -101,7 +101,7 @@ interface StatusBadgeProps {
 
 export function StatusBadge({ status, label, tone = statusToneByName[status.toLowerCase()] ?? "info" }: StatusBadgeProps) {
   const toneClasses: Record<StatusTone, string> = {
-    success: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+    success: "border-emerald-400/30 bg-emerald-400/10 text-[color:var(--cm-active-ink,var(--color-emerald-300))]",
     warning: "border-amber-400/30 bg-amber-400/10 text-amber-200",
     danger: "border-rose-400/30 bg-rose-400/10 text-rose-200",
     neutral: "border-slate-500/30 bg-slate-500/10 text-slate-300",
@@ -109,7 +109,7 @@ export function StatusBadge({ status, label, tone = statusToneByName[status.toLo
   };
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${toneClasses[tone]}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${toneClasses[tone]}`}>
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
       {label ?? status}
     </span>

@@ -394,6 +394,7 @@ public class ResetAccountPasswordUseCaseTests
 
         // Verify User state
         var user = await context.Users.FirstAsync(u => u.UserId == teacherId);
+        Assert.True(user.MustChangePassword);
         Assert.Equal("hashed_new_password_123", user.PasswordHash);
         Assert.Equal(2ul, user.RowVersion);
         Assert.Equal(2u, user.AuthVersion);
@@ -468,6 +469,7 @@ public class ResetAccountPasswordUseCaseTests
 
         // Verify User state
         var user = await context.Users.FirstAsync(u => u.UserId == studentId);
+        Assert.True(user.MustChangePassword);
         Assert.Equal("hashed_new_password_123", user.PasswordHash);
         Assert.Equal(2ul, user.RowVersion);
         Assert.Equal(2u, user.AuthVersion);

@@ -6,6 +6,7 @@ public static class ErrorCodes
     public const string StudentGradeChangeBlocked = "STUDENT_GRADE_CHANGE_BLOCKED";
     public const string ClassGradeChangeBlocked = "CLASS_GRADE_CHANGE_BLOCKED";
     public const string ClassTeacherIncompatible = "CLASS_TEACHER_INCOMPATIBLE";
+    public const string ContactInvalid = "CONTACT_INVALID";
     public const string TeacherSubjectChangeBlocked = "TEACHER_SUBJECT_CHANGE_BLOCKED";
     public const string AuthInvalidCredentials = "AUTH_INVALID_CREDENTIALS";
     public const string AuthUserDisabled = "AUTH_USER_DISABLED";

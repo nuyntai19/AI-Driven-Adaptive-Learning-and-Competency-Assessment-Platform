@@ -75,7 +75,10 @@ const FallbackRoute = () => {
   return <Navigate to="/dang-nhap" replace />;
 };
 
+import { PlatformSecurityModal as FirstPasswordChange } from "./components/PlatformSecurityModal";
 function App() {
+  const mustChange = useAuthStore(s => s.user?.mustChangePassword);
+  const clear = useAuthStore(s => s.clearSession);
   useEffect(() => {
     // Expired drafts contain only local vector data, so TTL cleanup is safe before auth bootstraps.
     void cleanupExpiredScratchpadDrafts();
@@ -85,7 +88,7 @@ function App() {
     <AuthBootstrap>
       <RouteChunkBoundary>
         <Suspense fallback={<RouteLoadingFallback />}>
-          <Routes>
+          {mustChange ? <FirstPasswordChange isOpen onClose={clear} /> : <Routes>
         <Route path="/dang-nhap" element={<LoginPage />} />
         <Route path="/admin" element={<AdminLoginPage />} />
 
@@ -300,7 +303,7 @@ function App() {
         </Route>
 
         <Route path="*" element={<FallbackRoute />} />
-          </Routes>
+          </Routes>}
         </Suspense>
       </RouteChunkBoundary>
     </AuthBootstrap>

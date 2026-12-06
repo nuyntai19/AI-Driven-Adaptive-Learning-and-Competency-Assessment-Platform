@@ -232,8 +232,10 @@ public class StudentsController : ControllerBase
 
     [HttpPost]
     [Authorize(Policy = "organization.students.create")]
-    public async Task<IActionResult> CreateStudent([FromBody] CreateStudentRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateStudent([FromBody] CreateStudentRequest request, [FromServices] IAuthorizationService authorization, CancellationToken cancellationToken)
     {
+        if (request.ClassIds is { Count: > 0 } && !(await authorization.AuthorizeAsync(User, null, "organization.classes.manage_members")).Succeeded)
+            return Problem(statusCode:403, detail:"Bạn chưa có quyền quản lý thành viên lớp. Hãy bỏ chọn lớp để tạo học sinh chưa xếp lớp.");
         var result = await _createStudentUseCase.ExecuteAsync(request, cancellationToken);
 
         if (result.IsSuccess)
@@ -323,6 +325,9 @@ public class StudentsController : ControllerBase
         }
 
         var result = await _updateStudentUseCase.ExecuteAsync(studentId, request, cancellationToken);
+        if (result.ErrorCode == ErrorCodes.ContactInvalid)
+            return UnprocessableEntity(new ProblemDetails { Status = 422, Title = "Thông tin liên hệ không hợp lệ",
+                Detail = result.ErrorMessage, Extensions = { ["errorCode"] = ErrorCodes.ContactInvalid } });
 
         if (result.IsSuccess)
         {

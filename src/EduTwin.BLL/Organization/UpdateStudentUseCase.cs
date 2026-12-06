@@ -127,6 +127,18 @@ public class UpdateStudentUseCase : IUpdateStudentUseCase
 
         _dbContext.Entry(student).Property(s => s.RowVersion).OriginalValue = parsedRowVersion;
 
+        if (request.Contact is { } contact)
+        {
+            if (_tenantContext.Role != nameof(UserRole.CenterManager))
+                return UpdateStudentResult.Failure(ErrorCodes.ForbiddenResource);
+            var (email, phone, error) = CenterContactPolicy.Normalize(contact.Email, contact.Phone, contact.DateOfBirth);
+            error ??= await CenterContactPolicy.Conflict(_dbContext, _tenantContext.CenterId, studentId, email, phone, cancellationToken);
+            if (error != null) return UpdateStudentResult.Failure(ErrorCodes.ContactInvalid, error);
+            student.User!.Email = email;
+            student.User.Phone = phone;
+            student.DateOfBirth = contact.DateOfBirth;
+        }
+
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var actorId = _tenantContext.UserId.Value;
 
@@ -139,6 +151,7 @@ public class UpdateStudentUseCase : IUpdateStudentUseCase
         student.GradeLevel = (byte)request.GradeLevel;
         student.UpdatedAt = now;
         student.UpdatedBy = actorId;
+        OrganizationEditAudit.Stage(_dbContext, student.CenterId, actorId, "Student", student.StudentId, now);
 
         try
         {
@@ -149,6 +162,12 @@ public class UpdateStudentUseCase : IUpdateStudentUseCase
             _logger.LogWarning(ex, "Concurrency conflict on student {StudentId}", studentId);
             _dbContext.ChangeTracker.Clear();
             return UpdateStudentResult.Failure(ErrorCodes.ConcurrencyConflict);
+        }
+
+        catch (DbUpdateException ex) when (request.Contact != null && ex.InnerException?.Message.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            _dbContext.ChangeTracker.Clear();
+            return UpdateStudentResult.Failure(ErrorCodes.ContactInvalid, "Email hoặc số điện thoại đã được sử dụng trong trung tâm.");
         }
 
         var classCountQuery = _dbContext.ClassStudents

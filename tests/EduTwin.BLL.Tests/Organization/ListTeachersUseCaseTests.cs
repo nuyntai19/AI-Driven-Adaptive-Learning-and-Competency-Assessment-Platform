@@ -61,6 +61,8 @@ public class ListTeachersUseCaseTests : IDisposable
             UserId = userId,
             CenterId = targetCenterId,
             Username = username,
+            Email = $"{userId:N}@example.test",
+            Phone = "+84922222222",
             DisplayName = displayName,
             Status = status,
             RoleName = roleName,
@@ -75,6 +77,7 @@ public class ListTeachersUseCaseTests : IDisposable
             TeacherId = userId,
             CenterId = targetCenterId,
             Department = department,
+            DateOfBirth = new DateOnly(1989, 7, 12),
             IsDeleted = softDeletedTeacher,
             User = user,
             RowVersion = rowVersion,
@@ -147,6 +150,9 @@ public class ListTeachersUseCaseTests : IDisposable
         Assert.Equal(teacher.TeacherId.ToString("D").ToLowerInvariant(), dto.TeacherId);
         Assert.Equal("john.doe", dto.Username);
         Assert.Equal("John Doe", dto.DisplayName);
+        Assert.Equal(teacher.User!.Email, dto.Email);
+        Assert.Equal(teacher.User.Phone, dto.Phone);
+        Assert.Equal(teacher.DateOfBirth, dto.DateOfBirth);
         Assert.Equal("Science", dto.Department);
         Assert.Equal(nameof(UserStatus.Locked), dto.Status);
         Assert.Equal(1, dto.ClassCount);

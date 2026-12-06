@@ -21,6 +21,7 @@ export interface AuthUser {
   roles: AuthorizationRoleSummary[];
   permissions: string[];
   authorizationVersion: number;
+  mustChangePassword?: boolean;
   status?: UserStatus;
 }
 

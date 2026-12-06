@@ -1,6 +1,15 @@
 import type { Meta, UserStatus } from "./auth";
 
+export interface AccountContactFields {
+  email: string | null;
+  phone: string | null;
+  dateOfBirth: string | null;
+}
+
 export interface TeacherDto {
+  dateOfBirth?: string | null;
+  email?: string | null;
+  phone?: string | null;
   teacherId: string;
   username: string;
   displayName: string;
@@ -20,6 +29,7 @@ export interface CreateTeacherRequest {
 }
 
 export interface UpdateTeacherRequest {
+  contact?: AccountContactFields;
   displayName?: string;
   subjectId: string;
   status?: UserStatus;
@@ -27,6 +37,7 @@ export interface UpdateTeacherRequest {
 }
 
 export interface UpdateStudentRequest {
+  contact?: AccountContactFields;
   fullName?: string;
   gradeLevel?: number;
   status?: UserStatus;
@@ -246,6 +257,9 @@ export interface ClassResponse {
 }
 
 export interface StudentDto {
+  dateOfBirth?: string | null;
+  email?: string | null;
+  phone?: string | null;
   studentId: string;
   username: string;
   fullName: string;
