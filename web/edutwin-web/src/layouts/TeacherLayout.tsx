@@ -5,6 +5,7 @@ import { organizationApi } from "../api/organizationApi";
 import { logout } from "../auth/authApi";
 import { permissions } from "../auth/permissions";
 import { TeacherThemeScope } from "../components/teacher";
+import { PlatformSecurityModal } from "../components/PlatformSecurityModal";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { NotificationBell } from "../components/notifications/NotificationBell";
 import { useAuthStore } from "../stores/authStore";
@@ -110,6 +111,7 @@ export function TeacherLayout() {
   const queryClient = useQueryClient();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -313,6 +315,11 @@ export function TeacherLayout() {
                         {user?.roles[0]?.roleName ?? "Giáo viên giảng dạy"}
                       </p>
                     </div>
+                    <button role="menuitem" type="button"
+                      className="th-focus-ring mt-1 w-full rounded-lg px-3 py-2 text-left text-sm text-[var(--th-text)] hover:bg-[var(--th-surface-muted)]"
+                      onClick={() => { setProfileOpen(false); setSecurityOpen(true); }}>
+                      Đổi mật khẩu của tôi
+                    </button>
                     <button
                       role="menuitem"
                       type="button"
@@ -333,6 +340,7 @@ export function TeacherLayout() {
           </main>
         </div>
       </div>
+      {securityOpen && <PlatformSecurityModal isOpen onClose={() => { setSecurityOpen(false); profileButtonRef.current?.focus(); }} />}
     </TeacherThemeScope>
   );
 }
