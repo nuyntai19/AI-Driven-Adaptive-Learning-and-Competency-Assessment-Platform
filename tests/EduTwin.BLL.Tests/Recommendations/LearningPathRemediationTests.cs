@@ -104,6 +104,53 @@ public sealed class LearningPathRemediationTests
             f.Db.Questions.Single(dbQuestion => dbQuestion.QuestionId == q.QuestionId)).Contains(weak)));
     }
 
+    [Theory]
+    [InlineData("không biết", true)]
+    [InlineData("Kết quả cần đánh giá thêm", false)]
+    public async Task NullMathGrade_UsesTheSameNonAnswerRuleForAccuracyAndFocusedRepair(string answer, bool needsRepair)
+    {
+        using var f = new LearningPathV4Fixture();
+        const string focus = "Định lý Viète";
+        foreach (var question in await f.Db.Questions.Where(q => q.PrimaryTopicNodeId == 201).ToListAsync())
+            question.GradingCriteria = new() { LearningFocuses = [focus] };
+        await f.Db.SaveChangesAsync();
+        var goal = await f.Planner.CreateOrUpdateGoalAsync(f.Center, f.Student, new CreateLearningGoalRequest {
+            SubjectId = f.Math, Title = "Toán", TargetSkillIds = ["201"], AvailableMinutesPerDay = 15, AvailableDaysPerWeek = 5,
+            Schedule = new() { QuestionReuseDelayDays = 0 } });
+        var proposal = await f.Planner.GeneratePathProposalAsync(f.Center, f.Student,
+            new GeneratePathProposalRequest { GoalId = goal.GoalId, SubjectId = f.Math });
+        await f.Planner.AcceptPathProposalAsync(f.Center, f.Student, proposal.ProposalId);
+        var original = proposal.Milestones.SelectMany(m => m.Missions).First(m => m.Purpose == "Practice");
+        var run = await f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(original.MissionId));
+        Assert.Equal(6, run.Activities.Count);
+        foreach (var activity in run.Activities)
+            await f.Execution.SubmitActivityAsync(f.Center, f.Student, activity.ActivityRunId,
+                new SubmitActivityRequest { ClientSubmissionId = Guid.NewGuid(), QuestionId = activity.Question!.Question!.QuestionId, FinalAnswer = answer });
+        foreach (var attempt in await f.Db.Attempts.Where(a => a.SessionRunId == run.SessionRunId).ToListAsync())
+        {
+            attempt.IsCorrect = null; // Numeric parser cannot interpret the submitted text.
+            attempt.Status = AttemptStatus.NeedsTeacherReview;
+        }
+        foreach (var job in await f.Db.AIAnalysisJobs.ToListAsync()) job.Status = AIJobStatus.Completed;
+        await f.Db.SaveChangesAsync();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        var missions = (await Plan(f)).Milestones.SelectMany(m => m.Missions).ToList();
+        if (needsRepair)
+        {
+            Assert.Equal(0m, result.PracticeAccuracy);
+            var child = Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 1);
+            Assert.Equal([focus], child.RemediationFocuses);
+            Assert.Equal(original.MissionId, child.RemediationSourceMissionId);
+            Assert.Contains(missions, m => m.Purpose == "Study" && m.RemediationRound == 1);
+            Assert.Single(missions, m => m.Purpose == "Practice" && m.RemediationRound == 0);
+        }
+        else
+        {
+            Assert.Null(result.PracticeAccuracy);
+            Assert.DoesNotContain(missions, m => m.RemediationRound > 0);
+        }
+    }
+
     [Fact]
     public void Selector_BalancesWeakParts_PrefersNewVariants_AndKeepsAContrastQuestion()
     {

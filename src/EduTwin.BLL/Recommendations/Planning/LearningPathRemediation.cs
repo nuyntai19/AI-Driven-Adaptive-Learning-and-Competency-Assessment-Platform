@@ -236,11 +236,14 @@ public static class LearningPathRemediation
                 item.ActivityRun.SessionRun.Session.TopicNodeId == run.Session.TopicNodeId).ToListAsync(ct);
         items = items.Where(item => lineage.Contains(item.ActivityRun.SessionRun.SessionId.ToString())).ToList();
         var attemptIds = items.Select(item => item.AttemptId!.Value).ToList();
-        var overrides = await db.ReasoningAnalyses.AsNoTracking().Where(analysis => analysis.CenterId == run.CenterId && attemptIds.Contains(analysis.AttemptId))
-            .ToDictionaryAsync(analysis => analysis.AttemptId, analysis => analysis.OverrideIsCorrect, ct);
+        var analyses = await db.ReasoningAnalyses.AsNoTracking().Where(analysis => analysis.CenterId == run.CenterId && attemptIds.Contains(analysis.AttemptId))
+            .ToDictionaryAsync(analysis => analysis.AttemptId, ct);
         Observation? Read(IssuedItem item)
         {
-            var correct = overrides.GetValueOrDefault(item.AttemptId!.Value) ?? item.Attempt!.IsCorrect;
+            // Use the same correctness policy as the set's percentage: an explicit
+            // non-answer still identifies a part needing practice when the math parser
+            // returned null. Truly unresolved substantive answers remain unknown.
+            var correct = LearningPracticeScoring.Correctness(item.Attempt, analyses.GetValueOrDefault(item.AttemptId!.Value));
             // IsPostFeedback also marks ALL guided practice in the evidence pipeline;
             // it is not an indication that this student opened a hint. Match practice accuracy.
             return correct.HasValue ? new(item.QuestionId!.Value, Focuses(item.Attempt!.Question), correct.Value,
