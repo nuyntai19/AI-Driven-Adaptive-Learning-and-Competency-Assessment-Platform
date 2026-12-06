@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EduTwin.BLL.AssessmentAndReasoning;
+using EduTwin.BLL.AssessmentAndReasoning.Attachments;
 using EduTwin.BLL.Recommendations.Planning;
 using EduTwin.Contracts.AssessmentAndReasoning;
 using EduTwin.Contracts.Recommendations;
@@ -11,7 +12,8 @@ namespace EduTwin.BLL.Recommendations.Services;
 
 public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimeProvider clock,
     ISubmitAttemptUseCase? submitAttempt = null, ILearningSessionExecutionService? questions = null,
-    ILearningTutorFeedbackGenerator? tutor = null) : ILearningActivityExecutionService
+    ILearningTutorFeedbackGenerator? tutor = null, IAttemptAttachmentTokenService? attachmentTokens = null,
+    IAttemptAttachmentStorage? attachmentStorage = null) : ILearningActivityExecutionService
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -413,6 +415,15 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         if (request.DraftPayload.Length > 100000) throw new ArgumentException("Bản nháp vượt giới hạn.");
         if (request.ExpectedRevision != activity.DraftRevision)
             return new SaveActivityDraftResponse { ActivityRunId = activityRunId, DraftRevision = activity.DraftRevision, HasConflict = true, SavedAt = activity.UpdatedAt };
+        var token = ActivityDraftAttachment.Token(request.DraftPayload);
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            var payload = attachmentTokens == null ? null : ActivityDraftAttachment.Resolve(attachmentTokens, token, centerId, studentId);
+            if (payload == null || attachmentStorage == null ||
+                (payload.ExpiresAtUtc <= Now && token != ActivityDraftAttachment.Token(activity.DraftPayload)))
+                throw new ArgumentException("Ảnh đính kèm không hợp lệ hoặc đã hết hạn. Hãy tải ảnh lại.");
+            await attachmentStorage.PromoteToPermanentAsync(payload, cancellationToken);
+        }
         activity.DraftPayload = request.DraftPayload; activity.DraftRevision++; activity.RowVersion++; activity.UpdatedAt = Now;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException)
@@ -573,7 +584,6 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
             if (issued.Attempt.ClientSubmissionId != request.ClientSubmissionId || request.QuestionId != issued.QuestionId ||
                 issued.Attempt.FinalAnswer != request.FinalAnswer || issued.Attempt.ReasoningText != request.ReasoningText || issued.Attempt.Skipped != request.Skipped)
                 throw new InvalidOperationException("Hoạt động đã nộp với nội dung khác.");
-            await AppendPrerequisiteProbeAsync(a, issued.AttemptId!.Value, cancellationToken);
             return await SubmissionResponseAsync(a, issued.AttemptId, cancellationToken);
         }
         if (a.Status == "Completed")
@@ -586,6 +596,15 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         await EnsureEditableAsync(a, cancellationToken);
         if (a.ActivityType is "Practice" or "IndependentCheck" or "TransferChallenge")
         {
+            // An owned, persisted draft pins its image beyond the initial upload lifetime.
+            // Refresh only that exact token; arbitrary expired upload tokens remain invalid.
+            if (attachmentTokens != null && request.DrawingUploadToken != null &&
+                request.DrawingUploadToken == ActivityDraftAttachment.Token(a.DraftPayload))
+            {
+                var payload = ActivityDraftAttachment.Resolve(attachmentTokens, request.DrawingUploadToken, centerId, studentId);
+                if (payload != null && payload.ExpiresAtUtc <= Now)
+                    request.DrawingUploadToken = attachmentTokens.Protect(payload with { ExpiresAtUtc = Now.AddHours(24) });
+            }
             if (issued?.QuestionId == null || request.QuestionId != issued.QuestionId) throw new ArgumentException("Câu hỏi không khớp câu đã phát.");
             if (submitAttempt == null) throw new InvalidOperationException("Chưa cấu hình pipeline nộp bài.");
             var attemptRequest = new SubmitAttemptRequest
@@ -610,7 +629,6 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
             }
             if (!result.IsSuccess) throw new InvalidOperationException($"Không thể lưu bài làm: {result.ErrorCode}.");
             a = await LoadAsync(centerId, studentId, activityRunId, cancellationToken);
-            if (!request.Skipped) await AppendPrerequisiteProbeAsync(a, ulong.Parse(result.Data!.AttemptId), cancellationToken);
             // The canonical submit transaction links IssuedItem + ActivityRun before committing.
             return await SubmissionResponseAsync(a, ulong.Parse(result.Data!.AttemptId), cancellationToken);
         }
@@ -635,40 +653,6 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
     { ActivityRunId = a.ActivityRunId, AttemptId = attempt, IsCorrect = correct, ActivityStatus = a.Status,
         OutcomeFeedback = feedback, NextActivityOrder = a.ActivityOrder + 1 };
 
-    private async Task AppendPrerequisiteProbeAsync(ActivityRun activity, ulong attemptId, CancellationToken ct)
-    {
-        var run = activity.SessionRun;
-        if (run.PolicySnapshot?.RootElement.TryGetProperty("isPlacement", out var placement) != true || placement.ValueKind != JsonValueKind.True) return;
-        var attempt = await db.Attempts.AsNoTracking().FirstAsync(a => a.CenterId == activity.CenterId && a.AttemptId == attemptId, ct);
-        if (attempt.IsCorrect != false) return;
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await StudentLockHelper.AcquireStudentLockAsync(db, activity.CenterId, run.StudentId, ct);
-        // The run was read before the lock; refresh it so the update below does not use a stale row version.
-        await db.Entry(run).ReloadAsync(ct);
-        if (await db.IssuedItems.AnyAsync(i => i.CenterId == activity.CenterId && i.ActivityRun.SessionRunId == run.SessionRunId &&
-            i.QuestionId != null && db.Questions.Any(q => q.CenterId == activity.CenterId && q.QuestionId == i.QuestionId && q.PrimaryTopicNodeId != run.Session.TopicNodeId), ct)) return;
-        var map = await LearningPathV4Data.MapAsync(db, activity.CenterId, run.StudentId, run.Session.LearningPath.SubjectId, run.Session.ClassId, Now, ct);
-        var prerequisites = map.Skills.FirstOrDefault(s => s.SkillId == run.Session.TopicNodeId.ToString())?.PrerequisiteSkillIds ?? [];
-        var eligibleNodes = map.Skills.Where(s => prerequisites.Contains(s.SkillId)).Select(s => ulong.Parse(s.SkillId)).ToList();
-        if (eligibleNodes.Count == 0) return;
-        var pool = await LearningPathV4Data.QuestionsAsync(db, activity.CenterId, run.StudentId, run.Session.LearningPath.SubjectId, eligibleNodes, run.Session.ClassId, ct);
-        var used = await db.Attempts.Where(a => a.CenterId == activity.CenterId && a.StudentId == run.StudentId).Select(a => a.QuestionId).ToListAsync(ct);
-        var issued = await db.IssuedItems.Where(i => i.CenterId == activity.CenterId && i.ActivityRun.SessionRun.StudentId == run.StudentId && i.QuestionId != null)
-            .Select(i => i.QuestionId!.Value).ToListAsync(ct);
-        var selected = pool.Where(q => !used.Contains(q.QuestionId) && !issued.Contains(q.QuestionId))
-            .GroupBy(q => q.PrimaryTopicNodeId).Select(g => g.First()).Take(2).ToList();
-        if (selected.Count == 0) return;
-        var order = await db.ActivityRuns.Where(a => a.CenterId == activity.CenterId && a.SessionRunId == run.SessionRunId).MaxAsync(a => a.ActivityOrder, ct);
-        foreach (var q in selected)
-            db.ActivityRuns.Add(new ActivityRun { CenterId = activity.CenterId, SessionRunId = run.SessionRunId, ActivityOrder = ++order,
-                ActivityType = "IndependentCheck", Status = "InProgress", StartedAt = Now, CreatedAt = Now, UpdatedAt = Now, RowVersion = 1, DraftRevision = 1,
-                IssuedItems = [new IssuedItem { CenterId = activity.CenterId, QuestionId = q.QuestionId, ItemOrder = 1, ExposureMode = "Independent", IssuedAt = Now, CreatedAt = Now, UpdatedAt = Now, RowVersion = 1 }] });
-        var assigned = LearningSessionExecutionService.ParseQuestionIds(run.QuestionsAssigned);
-        assigned.AddRange(selected.Select(q => q.QuestionId)); run.QuestionsAssigned = JsonSerializer.SerializeToDocument(assigned);
-        run.TotalQuestions = (uint)assigned.Count; run.CurrentQuestionId ??= selected[0].QuestionId; run.RowVersion++; run.UpdatedAt = Now;
-        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-    }
-
     private async Task<ActivitySubmissionResponseDto> SubmissionResponseAsync(ActivityRun a, ulong? attempt, CancellationToken ct)
     {
         var feedback = await FeedbackAsync(a, ct);
@@ -688,7 +672,9 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         var attempt = await db.Attempts.AsNoTracking().SingleAsync(x => x.CenterId == a.CenterId && x.AttemptId == item.AttemptId, ct);
         var question = await db.Questions.AsNoTracking().SingleAsync(q => q.CenterId == a.CenterId && q.QuestionId == item.QuestionId, ct);
         var analysis = await db.ReasoningAnalyses.AsNoTracking().FirstOrDefaultAsync(x => x.CenterId == a.CenterId && x.AttemptId == item.AttemptId, ct);
-        var correct = analysis?.OverrideIsCorrect ?? attempt.IsCorrect;
+        var correct = LearningPracticeScoring.Correctness(attempt, analysis);
+        var missingExplanation = !AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(attempt.ReasoningText) &&
+            !await db.AttemptAttachments.AsNoTracking().AnyAsync(x => x.CenterId == a.CenterId && x.AttemptId == attempt.AttemptId, ct);
         var options = await db.QuestionOptions.AsNoTracking().Where(o => o.CenterId == a.CenterId && o.QuestionId == question.QuestionId).ToListAsync(ct);
         var chosen = options.FirstOrDefault(o => o.OptionId.ToString() == attempt.FinalAnswer || o.OptionLabel == attempt.FinalAnswer);
         var answer = string.Join("; ", options.Where(o => o.IsCorrect).Select(o => $"{o.OptionLabel}. {o.OptionText}"));
@@ -696,7 +682,10 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         if (chosen != null && correct == false && question.GradingCriteria.OptionMisconceptions.TryGetValue(chosen.OptionId.ToString(), out var note))
             explanation = note + "\n\n" + explanation;
         return new QuestionLearningFeedbackDto { IsCorrect = correct, SubmittedAnswer = chosen == null ? attempt.FinalAnswer : $"{chosen.OptionLabel}. {chosen.OptionText}",
-            Status = analysis?.NeedsTeacherReview == true && analysis.ReviewDecision == null ? "PendingTeacherReview" :
+            AiReasoningFeedback = analysis is { IsFallback: false } ? analysis.OverrideFeedback ?? analysis.Feedback : null,
+            AiReasoningScore = AssessmentAndReasoning.EffectiveReasoningQuality.Resolve(analysis) is decimal quality ? Math.Round(quality / 10m, 1) : null,
+            Status = analysis?.NeedsTeacherReview == true && analysis.ReviewDecision == null ?
+                missingExplanation ? "NeedsExplanation" : "AiReviewUncertain" :
                 attempt.Status == AttemptStatus.Completed ? "Reviewed" : correct.HasValue ? "Preliminary" : "Pending",
             CorrectAnswer = string.IsNullOrWhiteSpace(answer) ? question.CorrectAnswer : answer, Explanation = explanation,
             MethodGuide = question.ExpectedReasoning ?? "Đối chiếu dữ kiện với từng bước trong lời giải. Chỉ chuyển bước khi giải thích được vì sao áp dụng quy tắc đó.",

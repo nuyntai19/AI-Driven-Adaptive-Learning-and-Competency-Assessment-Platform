@@ -1,4 +1,9 @@
 import { httpClient } from "./httpClient";
+
+export async function getActivityAttachment(activityRunId: number, signal?: AbortSignal): Promise<Blob> {
+  const response = await httpClient.get<Blob>(`/students/me/activities/${activityRunId}/attachment`, { responseType: "blob", signal });
+  return response.data;
+}
 import type {
   LearningPathTopicsResponse,
   StudentLearningPathPreferenceResponse,

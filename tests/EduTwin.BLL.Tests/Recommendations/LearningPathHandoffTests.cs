@@ -13,7 +13,7 @@ namespace EduTwin.BLL.Tests.Recommendations;
 public sealed class LearningPathHandoffTests
 {
     [Fact]
-    public async Task Prerequisite_probes_cover_different_skills_and_have_visible_labels()
+    public async Task Placement_keeps_original_questions_after_wrong_answers_and_submission_retries()
     {
         using var f = new LearningPathV4Fixture();
         f.AddPrerequisite(101, 103); f.AddPrerequisite(102, 103); await f.Db.SaveChangesAsync();
@@ -24,15 +24,25 @@ public sealed class LearningPathHandoffTests
             await LearningPathPlacementTests.Complete(f, Assert.Single(foundation.Missions), 2);
         var mission = plan.Milestones.Single(m => m.SkillIds.Contains("103")).Missions[0];
         var run = await f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(mission.MissionId));
-        var first = run.Activities[0];
-        await f.Execution.SubmitActivityAsync(f.Center, f.Student, first.ActivityRunId, new() {
-            ClientSubmissionId = Guid.NewGuid(), QuestionId = first.Question!.Question!.QuestionId, FinalAnswer = "wrong" });
+        Assert.Equal(5, run.Activities.Count);
+        var originalIds = run.Activities.Select(a => a.Question!.Question!.QuestionId).ToArray();
+        foreach (var activity in run.Activities)
+        {
+            var request = new SubmitActivityRequest {
+                ClientSubmissionId = Guid.NewGuid(), QuestionId = activity.Question!.Question!.QuestionId, FinalAnswer = "wrong" };
+            await f.Execution.SubmitActivityAsync(f.Center, f.Student, activity.ActivityRunId, request);
+            await f.Execution.SubmitActivityAsync(f.Center, f.Student, activity.ActivityRunId, request);
+            var current = await f.Execution.GetMissionRunAsync(f.Center, f.Student, Guid.Parse(mission.MissionId), run.SessionRunId);
+            Assert.Equal(originalIds, current.Activities.Select(a => a.Question!.Question!.QuestionId));
+        }
         var updated = await f.Execution.GetMissionRunAsync(f.Center, f.Student, Guid.Parse(mission.MissionId), run.SessionRunId);
-        var foundations = updated.Activities.Skip(5).ToList();
-        Assert.Equal(2, foundations.Count);
-        Assert.All(foundations, a => Assert.Contains("Kiểm tra nền tảng", a.Stage));
-        var ids = foundations.Select(a => a.Question!.Question!.QuestionId).ToList();
-        Assert.Equal(2, await f.Db.Questions.Where(q => ids.Contains(q.QuestionId)).Select(q => q.PrimaryTopicNodeId).Distinct().CountAsync());
+        Assert.Equal(5, updated.Activities.Count);
+        Assert.All(updated.Activities, a => Assert.Equal("Submitted", a.Status));
+        var stored = await f.Db.LearningPathSessionRuns.SingleAsync(r => r.SessionRunId == run.SessionRunId);
+        Assert.Equal(5u, stored.TotalQuestions);
+        Assert.Equal(originalIds, LearningSessionExecutionService.ParseQuestionIds(stored.QuestionsAssigned));
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId, confirmSubmission: true);
+        Assert.NotEqual("InsufficientEvidence", result.Outcome);
     }
 
     [Fact]

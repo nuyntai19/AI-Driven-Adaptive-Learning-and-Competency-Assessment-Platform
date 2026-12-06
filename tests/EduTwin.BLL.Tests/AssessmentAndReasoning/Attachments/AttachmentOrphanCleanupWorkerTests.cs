@@ -24,6 +24,7 @@ public sealed class AttachmentOrphanCleanupWorkerTests : IDisposable
     private readonly AttachmentOrphanCleanupWorker _worker;
     private readonly IOptions<AttachmentStorageOptions> _options;
     private readonly Mock<IWebHostEnvironment> _envMock;
+    private readonly Mock<IAttemptAttachmentTokenService> _tokens = new();
 
     public AttachmentOrphanCleanupWorkerTests()
     {
@@ -43,6 +44,7 @@ public sealed class AttachmentOrphanCleanupWorkerTests : IDisposable
         var dbName = "edutwin-orphan-test-" + Guid.NewGuid().ToString("N");
         var services = new ServiceCollection();
         services.AddDbContext<EduTwinDbContext>(opt => opt.UseInMemoryDatabase(dbName));
+        services.AddSingleton(_tokens.Object);
         _serviceProvider = services.BuildServiceProvider();
         _scopeFactory = _serviceProvider.GetRequiredService<IServiceScopeFactory>();
 
@@ -75,6 +77,40 @@ public sealed class AttachmentOrphanCleanupWorkerTests : IDisposable
     {
         var deletedCount = _worker.SweepOrphansOnce(DateTime.UtcNow, CancellationToken.None);
         Assert.Equal(0, deletedCount);
+    }
+
+    [Fact]
+    public async Task Sweep_PreservesPinnedMissionImageBeyondExpiry_ThenDeletesRemovedImage()
+    {
+        var center = Guid.NewGuid(); var student = Guid.NewGuid(); var nonce = Guid.NewGuid().ToString("N");
+        var now = DateTime.UtcNow;
+        AttachmentUploadTokenPayload? payload = new(center, student, nonce, "hash", "drawing.png", 3, now.AddDays(-2));
+        _tokens.Setup(t => t.TryRead("saved-token", out payload)).Returns(true);
+        var dir = Path.Combine(_testRoot, "tenants", center.ToString("D"), "attempt-attachments");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, $"{nonce}.png"); File.WriteAllBytes(path, [1, 2, 3]); File.SetLastWriteTimeUtc(path, now.AddDays(-3));
+        using (var scope = _scopeFactory.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EduTwinDbContext>();
+            var run = new EduTwin.DAL.Recommendations.LearningPathSessionRun
+                { CenterId = center, StudentId = student, SessionRunId = 1, SessionId = Guid.NewGuid(),
+                    StartedAt = now, LastActivityAt = now, CreatedAt = now, UpdatedAt = now };
+            db.LearningPathSessionRuns.Add(run);
+            db.ActivityRuns.Add(new EduTwin.DAL.Recommendations.ActivityRun { CenterId = center, ActivityRunId = 1,
+                SessionRun = run, SessionRunId = 1, DraftPayload = "{\"drawingUploadToken\":\"saved-token\"}",
+                StartedAt = now, CreatedAt = now, UpdatedAt = now });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(0, await _worker.SweepOrphansOnceAsync(now));
+        Assert.True(File.Exists(path));
+        using (var scope = _scopeFactory.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EduTwinDbContext>();
+            (await db.ActivityRuns.IgnoreQueryFilters().SingleAsync()).DraftPayload = "{}";
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(1, await _worker.SweepOrphansOnceAsync(now));
+        Assert.False(File.Exists(path));
     }
 
     [Fact]

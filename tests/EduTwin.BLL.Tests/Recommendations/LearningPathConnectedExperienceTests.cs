@@ -73,7 +73,7 @@ public sealed class LearningPathConnectedExperienceTests
         var first = run.Activities[0]; var qid = first.Question!.Question!.QuestionId;
         var body = new SubmitActivityRequest { ClientSubmissionId = Guid.NewGuid(), QuestionId = qid, FinalAnswer = "incorrect" };
         var response = await f.Execution.SubmitActivityAsync(f.Center, f.Student, first.ActivityRunId, body);
-        Assert.False(response.LearningFeedback!.IsCorrect); Assert.Equal("Preliminary", response.LearningFeedback.Status);
+        Assert.False(response.LearningFeedback!.IsCorrect); Assert.Equal("Reviewed", response.LearningFeedback.Status);
         Assert.Contains("Giải thích đã xuất bản", response.LearningFeedback.Explanation);
         Assert.Equal($"answer-{qid % 100}", response.LearningFeedback.CorrectAnswer);
         var replay = await f.Execution.SubmitActivityAsync(f.Center, f.Student, first.ActivityRunId, body);

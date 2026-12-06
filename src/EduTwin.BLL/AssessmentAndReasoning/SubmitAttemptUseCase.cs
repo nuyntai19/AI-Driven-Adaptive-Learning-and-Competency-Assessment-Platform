@@ -186,18 +186,24 @@ public sealed class SubmitAttemptUseCase : ISubmitAttemptUseCase
                     attempt.AwardedScore = 0m;
                 }
             }
+            var autoGradedSelfStudy = false;
+            if (sessionRun?.Session.PolicyVersion == Recommendations.Planning.LearningPathV4Data.Policy && attempt.IsCorrect.HasValue)
+            {
+                var question = await _dbContext.Questions.SingleAsync(q => q.CenterId == attempt.CenterId && q.QuestionId == attempt.QuestionId, cancellationToken);
+                autoGradedSelfStudy = DigitalTwin.AutoGradedSelfStudyProgress.Eligible(attempt, question, sessionRun);
+            }
             var job = CreateAnalysisJob(
                 submission,
                 attempt,
                 SanitizeCorrelationId(correlationId),
                 now);
-            if (deterministicCheck)
+            if (deterministicCheck || autoGradedSelfStudy)
             {
                 // The canonical deterministic grader already supplied the result. Keep an idempotent completed job for existing clients;
                 // do not enqueue an AI/teacher-review job for a self-graded assessment.
                 attempt.Status = AttemptStatus.Completed;
                 job.Status = AIJobStatus.Completed;
-                _dbContext.EvidenceAssessments.Add(new EvidenceAssessment { CenterId = submission.CenterId, Attempt = attempt,
+                if (!autoGradedSelfStudy) _dbContext.EvidenceAssessments.Add(new EvidenceAssessment { CenterId = submission.CenterId, Attempt = attempt,
                     SourceType = EvidenceSourceType.RuleFallback, TrustLevel = EvidenceTrustLevel.Reduced,
                     DecisionMode = EvidenceDecisionMode.DeterministicOnly, RequiresTeacherReview = false,
                     PolicyVersion = Recommendations.Planning.LearningAssessmentPolicy.Version,
@@ -273,6 +279,11 @@ public sealed class SubmitAttemptUseCase : ISubmitAttemptUseCase
             _dbContext.AIAnalysisJobs.Add(job);
 
             await _dbContext.SaveChangesAsync(cancellationToken);
+            if (autoGradedSelfStudy)
+            {
+                await new DigitalTwin.AutoGradedSelfStudyProgress(_dbContext).RecordAsync(attempt, now, cancellationToken);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
 
             if (attachmentPayload is not null)
             {

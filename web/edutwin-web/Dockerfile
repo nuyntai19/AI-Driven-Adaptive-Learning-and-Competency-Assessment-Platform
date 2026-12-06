@@ -8,7 +8,7 @@ RUN npm ci
 
 # Copy source and build
 COPY . .
-RUN npm run build
+RUN npm run build && test -s dist/index.html
 
 # Production stage
 FROM nginx:alpine
@@ -18,6 +18,7 @@ RUN rm /etc/nginx/conf.d/default.conf
 COPY nginx.conf /etc/nginx/conf.d/
 # Copy built assets
 COPY --from=build /app/dist /usr/share/nginx/html
+RUN test -s /usr/share/nginx/html/index.html
 
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

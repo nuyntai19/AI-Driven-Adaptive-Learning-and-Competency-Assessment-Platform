@@ -195,6 +195,41 @@ async function run() {
     const plain = await evaluate(`document.querySelector('#plain').textContent`);
     assert.equal(plain, 'Mã #1 x + y', 'Submitted text-mode whitespace and Vietnamese prose must be exact.');
     console.log('PASS native text input: exact Vietnamese prose, hash and whitespace');
+    // An empty input may emit the same controlled value (e.g. deleting an
+    // already-empty work box). It must not hide the next external OCR result.
+    await evaluate(`(() => {
+      const editor = document.querySelector('#scanned-work');
+      editor.scrollIntoView({block:'center'});
+      editor.dispatchEvent(new InputEvent('input', {bubbles:true,inputType:'deleteContentBackward'}));
+      return true;
+    })()`);
+    await evaluate(`document.querySelector('#scan-work').scrollIntoView({block:'center'}); true`);
+    await click('#scan-work');
+    const scan = await evaluate(`({
+      latex: document.querySelector('#scanned-work .inline-math-node')?.dataset.latex,
+      rendered: Boolean(document.querySelector('#scanned-work .katex')),
+      work: document.querySelector('#scanned-work-value').textContent,
+      answer: document.querySelector('#scanned-work-answer').textContent
+    })`);
+    assert.equal(scan.latex, '\\int_{3}^{5} x^2 = 9', 'External OCR must hydrate the full integral in the visible work editor');
+    assert.equal(scan.rendered, true, 'The scanned integral must render as a formula');
+    assert.equal(scan.work, '$\\int_{3}^{5} x^2 = 9$');
+    assert.equal(scan.answer, '9', 'Only the grading answer is reduced; the work retains the integral');
+    console.log('PASS full scanned integral appears after an unchanged local input; grading answer remains 9');
+    await evaluate(`(() => {
+      const editor = document.querySelector('#scanned-work');
+      window.__originalScannedFormula = editor.querySelector('.inline-math-node');
+      editor.focus();
+      const range = document.createRange(); range.selectNodeContents(editor); range.collapse(false);
+      const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
+      return true;
+    })()`);
+    await page('Input.insertText', {text:' Kiểm tra lại'});
+    await delay(100);
+    assert.equal(await evaluate(`document.querySelector('#scanned-work .inline-math-node') === window.__originalScannedFormula`), true,
+      'Typing must preserve existing formula nodes instead of rehydrating and resetting the caret');
+    assert.ok((await evaluate(`document.querySelector('#scanned-work-value').textContent`)).endsWith(' Kiểm tra lại'));
+    console.log('PASS local typing preserves the formula and caret after OCR hydration');
     console.log('ALL PRODUCTION MATH INPUT SMOKE CHECKS PASSED');
   } catch (error) {
     failure = error;

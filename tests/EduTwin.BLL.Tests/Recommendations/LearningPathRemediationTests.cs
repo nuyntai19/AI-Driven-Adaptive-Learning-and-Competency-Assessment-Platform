@@ -233,7 +233,7 @@ public sealed class LearningPathRemediationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ScarceBranch_ExplainsWhyThereIsNoNextSet_AndCannotStartFinalCheck(bool answerWrong)
+    public async Task ScarceBranch_CanContinueWithoutThreeQuestionsPerFocus_ButCannotStartFinalCheck(bool answerWrong)
     {
         using var fixture = new LearningPathV4Fixture();
         foreach (var question in await fixture.Db.Questions.Where(q => q.PrimaryTopicNodeId == 101).ToListAsync())
@@ -245,11 +245,11 @@ public sealed class LearningPathRemediationTests
         await Finish(fixture, branch.MissionId, answerWrong);
         var plan = await Plan(fixture);
         Assert.False(plan.Milestones.Single().ReadyForCheck);
-        Assert.DoesNotContain(plan.Milestones.Single().Missions, m => m.Purpose == "Practice" && m.RemediationRound == 2);
+        Assert.Contains(plan.Milestones.Single().Missions, m => m.Purpose == "Practice" && m.RemediationRound == 2);
         var agenda = await fixture.Planner.GetLearningAgendaAsync(fixture.Center, fixture.Student, fixture.English);
         var completedBranch = Assert.Single(agenda.Missions, m => m.MissionId == branch.MissionId);
-        Assert.Equal("NeedsQuestions", completedBranch.RemediationStatus);
-        Assert.Contains("3 câu", completedBranch.Advice);
+        Assert.Equal("NeedsPractice", completedBranch.RemediationStatus);
+        Assert.Contains("không cần liên tiếp", completedBranch.Advice);
         var check = Assert.Single(agenda.Missions, m => m.Purpose == "IndependentCheck");
         Assert.False(check.CanStart);
         Assert.False(check.CanRetry);
@@ -279,6 +279,28 @@ public sealed class LearningPathRemediationTests
         Assert.Contains(agenda.Missions, m => m.MissionId == second.MissionId && m.RemediationStatus == "NeedsPractice");
         Assert.False(Assert.Single(agenda.Missions, m => m.Purpose == "IndependentCheck").CanStart);
     }
+    [Fact]
+    public async Task TwoPassingRepairSetsSeparatedByFailure_ReturnToMain_WithoutPerFocusGate()
+    {
+        using var fixture = new LearningPathV4Fixture();
+        foreach (var question in await fixture.Db.Questions.Where(q => q.PrimaryTopicNodeId == 101).ToListAsync())
+            question.GradingCriteria = new() { LearningFocuses = ["Hiện tại tiếp diễn"] };
+        await fixture.Db.SaveChangesAsync();
+        var original = await fixture.Activate("Practice", "101");
+        await Finish(fixture, original.MissionId, true);
+        foreach (var (round, fail) in new[] { (1u, false), (2u, true), (3u, false) })
+        {
+            var branch = (await Plan(fixture)).Milestones.Single().Missions.Single(m => m.Purpose == "Practice" && m.RemediationRound == round);
+            var result = await Finish(fixture, branch.MissionId, fail);
+            if (round < 3) Assert.DoesNotContain("Quay lại bộ luyện tổng hợp", result.NextStep);
+            else Assert.Contains("Quay lại bộ luyện tổng hợp", result.NextStep);
+        }
+        var plan = await Plan(fixture);
+        Assert.DoesNotContain(plan.Milestones.Single().Missions, m => m.RemediationRound == 4);
+        Assert.Equal(2, plan.Milestones.Single().Missions.Count(m => m.Purpose == "Practice" && m.RemediationRound == 0));
+        Assert.False(plan.Milestones.Single().ReadyForCheck);
+    }
+
     private static async Task<V4SessionEvaluationResultDto> Finish(LearningPathV4Fixture fixture, string missionId, bool missWeak, string weak = "Hiện tại tiếp diễn")
     {
         var run = await fixture.Execution.StartMissionAsync(fixture.Center, fixture.Student, Guid.Parse(missionId));

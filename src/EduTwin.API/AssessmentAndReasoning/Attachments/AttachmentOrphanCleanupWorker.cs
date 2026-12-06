@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using EduTwin.DAL.Persistence;
+using EduTwin.BLL.AssessmentAndReasoning.Attachments;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -131,6 +132,22 @@ public sealed class AttachmentOrphanCleanupWorker : BackgroundService
                 .Where(k => !string.IsNullOrWhiteSpace(k))
                 .Select(NormalizeStorageKey)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // Saved mission drafts retain images until the draft is replaced or deleted.
+            var drafts = await dbContext.ActivityRuns.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => !a.IsDeleted && !a.SessionRun.IsDeleted && a.DraftPayload != null && a.DraftPayload.Contains("drawingUploadToken"))
+                .Select(a => new { a.CenterId, a.SessionRun.StudentId, a.DraftPayload }).ToListAsync(cancellationToken);
+            if (drafts.Count > 0)
+            {
+                var tokens = scope.ServiceProvider.GetRequiredService<IAttemptAttachmentTokenService>();
+                foreach (var draft in drafts)
+                {
+                    var payload = EduTwin.BLL.Recommendations.Services.ActivityDraftAttachment.Resolve(tokens,
+                        EduTwin.BLL.Recommendations.Services.ActivityDraftAttachment.Token(draft.DraftPayload), draft.CenterId, draft.StudentId);
+                    if (payload != null) referencedKeys.Add(NormalizeStorageKey(
+                        $"tenants/{payload.CenterId:D}/attempt-attachments/{payload.UploadNonce}.png"));
+                }
+            }
 
             if (_cloudClient?.IsConfigured == true)
             {

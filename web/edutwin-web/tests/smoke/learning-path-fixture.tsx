@@ -48,6 +48,14 @@ const activities = placement ? [
 ] : [activity];
 const run: any = { requiresSubmissionConfirmation: placement, sessionRunId: 1, sessionId: 'mission', status: 'InProgress', outcome: 'None', runNumber: 1, activities,
   startedAt: new Date().toISOString(), ...(scenario === 'expired' ? { expiresAt: new Date(Date.now() + 1500).toISOString() } : {}) };
+if (scenario === 'reasoning-missing') {
+  run.status = 'Completed';
+  Object.assign(activity, { activityType: 'Practice', status: 'Submitted', submittedResponse: 'không biết',
+    learningFeedback: { isCorrect: false, status: 'NeedsExplanation', submittedAnswer: 'không biết', correctAnswer: '2',
+      explanation: 'Lời giải tham khảo', methodGuide: 'Xét điều kiện xác định', nextStep: 'Hãy bổ sung cách giải.',
+      aiReasoningFeedback: 'Học sinh chưa trình bày phương pháp giải.', aiReasoningScore: null },
+    aiFeedback: { status: 'Generated', understanding: 'NotEnoughContext', comment: 'Cần trình bày cách giải.', aiSolution: '', correction: '' } });
+}
 let assignment: any = { assignmentId: 'exam', classId: 'class', title: 'Thi giữa kỳ kiểm thử', instructions: '', status: 'Published', kind: 'Midterm',
   examAt: new Date(Date.now() + 4 * 86400000).toISOString(), dueAt: new Date(Date.now() + 4 * 86400000 + 1800000).toISOString(), timeLimitMinutes: 30,
   rowVersion: '11', targetMode: 'WholeClass', questions: [], targets: [], questionCount: 0, targetStudentCount: 0 };
@@ -186,7 +194,11 @@ httpClient.defaults.adapter = async config => {
     target.status = 'Submitted'; target.submittedResponse = body.finalAnswer;
     data = { activityRunId: target.activityRunId, activityStatus: 'Submitted', isRunFinished: true };
   }
-  else if (url.endsWith('/evaluate-v4')) { run.status = 'Completed'; data = { sessionRunId: 1, outcome: scenario === 'expired' ? 'TimedOut' : 'Inconclusive', decisionReasons: [scenario === 'expired' ? 'Đã hết giờ. Giữ câu đã nộp.' : 'Câu đã bỏ qua: chưa đủ bằng chứng.'], nextMissionOptions: [], provenSkills: [], skillsNeedingSupport: [] }; }
+  else if (url.endsWith('/evaluate-v4')) { run.status = 'Completed'; data = scenario === 'reasoning-missing'
+    ? { sessionRunId: 1, outcome: 'ActivityOnlyCompleted', practiceAccuracy: .667, decisionReasons: ['Bộ luyện: đúng 4/6 câu.'],
+      aiReasoningReview: { score: null, analyzedAnswers: 0, totalAnswers: 6, missingExplanations: 6, validExplanations: 0,
+        weakExplanations: 0, invalidExplanations: 0, correctButUnexplained: 0, summary: 'Có 6/6 câu chưa có nội dung lập luận để đánh giá.' } }
+    : { sessionRunId: 1, outcome: scenario === 'expired' ? 'TimedOut' : 'Inconclusive', decisionReasons: [scenario === 'expired' ? 'Đã hết giờ. Giữ câu đã nộp.' : 'Câu đã bỏ qua: chưa đủ bằng chứng.'], nextMissionOptions: [], provenSkills: [], skillsNeedingSupport: [] }; }
   else { record.unknown.push(url); throw new Error('Unhandled fixture request: ' + url); }
   return { data: structuredClone(data), status: 200, statusText: 'OK', headers: {}, config };
 };

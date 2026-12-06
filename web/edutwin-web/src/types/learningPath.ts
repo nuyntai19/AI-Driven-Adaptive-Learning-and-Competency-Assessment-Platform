@@ -614,6 +614,7 @@ export interface LearningInsightsDto {
 export interface QuestionLearningFeedbackDto {
   isCorrect?: boolean | null; status: string; submittedAnswer: string; correctAnswer: string;
   explanation: string; methodGuide: string; nextStep: string;
+  aiReasoningFeedback?: string | null; aiReasoningScore?: number | null;
 }
 
 export interface ActivityContentDto {
@@ -744,7 +745,8 @@ export interface V4SessionEvaluationResultDto {
 }
 
 export interface AiReasoningReviewDto {
-  score: number;
+  score: number | null;
+  missingExplanations?: number;
   analyzedAnswers: number;
   totalAnswers: number;
   validExplanations: number;

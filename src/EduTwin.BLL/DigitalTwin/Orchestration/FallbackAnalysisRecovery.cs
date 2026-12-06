@@ -87,7 +87,8 @@ internal static class FallbackAnalysisRecovery
             var analysis = analyses.GetValueOrDefault(a.AttemptId);
             var weight = evidence.GetValueOrDefault(a.AttemptId)?.ReasoningWeight ?? 0m;
             var correctness = analysis?.OverrideIsCorrect ?? a.IsCorrect;
-            decimal? quality = EduTwin.BLL.AssessmentAndReasoning.EffectiveReasoningQuality.Resolve(analysis);
+            decimal? quality = evidence.GetValueOrDefault(a.AttemptId)?.DecisionMode == Contracts.AssessmentAndReasoning.EvidenceDecisionMode.DeterministicOnly
+                ? null : EduTwin.BLL.AssessmentAndReasoning.EffectiveReasoningQuality.Resolve(analysis);
             var calibration = calculator.CalculateCalibration(samples.Where(s => s.EffectiveIsCorrect.HasValue &&
                 (s.CreatedAt < a.CreatedAt || s.CreatedAt == a.CreatedAt && s.AttemptId <= a.AttemptId))
                 .Where(s => s.Confidence.HasValue).Select(s => new GradedAttemptSample(s.Confidence!.Value, s.EffectiveIsCorrect!.Value)));

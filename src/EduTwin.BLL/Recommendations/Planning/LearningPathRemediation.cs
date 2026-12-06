@@ -11,6 +11,37 @@ namespace EduTwin.BLL.Recommendations.Planning;
 public static class LearningPathRemediation
 {
     public const uint MaxRounds = 6;
+    public const int RequiredPassingSets = 2;
+
+    // Count different completed repair missions in this branch, not a streak or
+    // repeated attempts at one mission. Use the same graded accuracy as evaluation.
+    public static async Task<int> PassingSetsAsync(EduTwinDbContext db, LearningPathSessionRun run,
+        ProposedMissionDto original, IEnumerable<ProposedMissionDto> missions, CancellationToken ct)
+    {
+        var root = original.RemediationRootMissionId ?? original.MissionId;
+        var lineage = missions.Where(m => m.Purpose == "Practice" && m.RemediationRound > 0 &&
+            m.SkillId == original.SkillId && (m.MissionId == root || m.RemediationRootMissionId == root))
+            .Select(m => m.MissionId).ToHashSet();
+        var items = await db.IssuedItems.AsNoTracking().Include(i => i.Attempt)
+            .Include(i => i.ActivityRun).ThenInclude(a => a.SessionRun)
+            .Where(i => i.CenterId == run.CenterId && i.ActivityRun.SessionRun.StudentId == run.StudentId &&
+                i.ActivityRun.SessionRun.Session.LearningPathId == run.Session.LearningPathId &&
+                (i.ActivityRun.SessionRun.Status == SessionRunStatus.Completed || i.ActivityRun.SessionRunId == run.SessionRunId) &&
+                i.ActivityRun.ActivityType == "Practice" && i.SolutionExposedAt == null)
+            .ToListAsync(ct);
+        items = items.Where(i => lineage.Contains(i.ActivityRun.SessionRun.SessionId.ToString())).ToList();
+        var ids = items.Where(i => i.AttemptId.HasValue).Select(i => i.AttemptId!.Value).ToList();
+        var overrides = await db.ReasoningAnalyses.AsNoTracking()
+            .Where(a => a.CenterId == run.CenterId && ids.Contains(a.AttemptId))
+            .ToDictionaryAsync(a => a.AttemptId, ct);
+        return items.GroupBy(i => i.ActivityRun.SessionRunId).Where(group => {
+            var graded = group.Select(i => (Correct: LearningPracticeScoring.Correctness(i.Attempt, overrides.GetValueOrDefault(i.AttemptId ?? 0)),
+                Hinted: i.ActivityRun.AssistanceRequestedCount > 0)).ToList();
+            if (graded.Any(a => !a.Correct.HasValue)) return false;
+            return LearningPathPacing.Accuracy(graded.Count, graded.Count(a => a.Correct == true),
+                graded.Count(a => a.Correct == true && a.Hinted)) > LearningPathPacing.PassRate;
+        }).Select(group => group.First().ActivityRun.SessionRun.SessionId).Distinct().Count();
+    }
     public const string MainBlocked = "Hãy hoàn thành nhánh ôn phần yếu của kỹ năng này trước khi luyện bộ tổng hợp tiếp theo.";
 
     // A completed repair run is not necessarily successful (scarce bank, more

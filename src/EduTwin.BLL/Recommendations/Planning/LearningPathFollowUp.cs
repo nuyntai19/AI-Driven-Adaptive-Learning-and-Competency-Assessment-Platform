@@ -29,7 +29,31 @@ public static class LearningPathFollowUp
         if (!relatedPractice && original is { AssessedSkillIds.Count: > 0 } && !original.AssessedSkillIds.Contains(run.Session.TopicNodeId.ToString())) return;
         var purpose = original?.Purpose ?? run.Session.Objective;
         var trigger = $"FollowUp:{run.SessionRunId}:{outcome}";
-        if (await db.PathDecisions.AnyAsync(d => d.CenterId == run.CenterId && d.LearningPathId == path.LearningPathId && d.TriggerType == trigger, ct)) return;
+        var prior = await db.PathDecisions.FirstOrDefaultAsync(d => d.CenterId == run.CenterId && d.LearningPathId == path.LearningPathId && d.TriggerType == trigger, ct);
+        if (prior != null)
+        {
+            // Re-evaluating an older run can correct an inflated denominator.
+            // Withdraw only this run's readiness recommendation, not newer work,
+            // and retain the original decision without creating duplicate sets.
+            var correctionTrigger = $"FollowUp:{run.SessionRunId}:AccuracyCorrected";
+            if (purpose == "Practice" && accuracy.HasValue && accuracy.Value < LearningPathPacing.PassRate &&
+                prior.ReasonCodes.RootElement.EnumerateArray().Any(v => v.GetString() == "READY_FOR_CHECK") &&
+                !await db.LearningPathSessionRuns.AnyAsync(r => r.CenterId == run.CenterId && r.StudentId == run.StudentId &&
+                    r.Session.LearningPathId == path.LearningPathId && r.Session.TopicNodeId == run.Session.TopicNodeId &&
+                    r.Session.Objective == "Practice" && r.Status == SessionRunStatus.Completed && r.SessionRunId > run.SessionRunId, ct) &&
+                !await db.PathDecisions.AnyAsync(d => d.CenterId == run.CenterId && d.LearningPathId == path.LearningPathId && d.TriggerType == correctionTrigger, ct))
+            {
+                milestone.ReadyForCheck = false;
+                path.PlanJson = JsonSerializer.SerializeToDocument(plan, LearningPathV4Data.Json);
+                path.UpdatedAt = now; path.RowVersion++;
+                db.PathDecisions.Add(new PathDecision { CenterId = run.CenterId, LearningPathId = path.LearningPathId,
+                    SessionRunId = run.SessionRunId, TriggerType = correctionTrigger,
+                    DecisionSummary = $"Đã tính lại đủ số câu: tỷ lệ đáp án đúng là {Math.Round(accuracy.Value * 100, 1)}%, chưa đạt 80%. Hãy luyện thêm và bổ sung cách giải trước khi tự kiểm tra.",
+                    PolicyVersion = LearningPathV4Data.Policy, ReasonCodes = JsonSerializer.SerializeToDocument(new[] { "PRACTICE_ACCURACY_CORRECTED" }),
+                    EvidenceReferenceIds = JsonSerializer.SerializeToDocument(Array.Empty<ulong>()), CreatedAt = now, UpdatedAt = now, RowVersion = 1 });
+            }
+            return;
+        }
 
         var available = await db.Questions.CountAsync(q => q.CenterId == run.CenterId && q.SubjectId == path.SubjectId &&
             q.PrimaryTopicNodeId == run.Session.TopicNodeId && q.Status == Contracts.CurriculumAndQuestions.QuestionStatus.Active &&
@@ -131,14 +155,11 @@ public static class LearningPathFollowUp
                     SelectionReason = "Tự kiểm tra cả chủ đề sau khi củng cố phần yếu và luyện tổng hợp; luyện nhánh không tự xác nhận thành thạo."
                 };
             var round = original.RemediationRound + 1;
-            var focusPass = LearningPathRemediation.Secure(focuses, observations.Current, 1, window: null);
-            var streak = accuracy >= LearningPathPacing.PassRate && focusPass ? original.PassStreak + 1 : 0u;
-            var secure = LearningPathRemediation.Secure(focuses, observations.History);
+            var passingSets = await LearningPathRemediation.PassingSetsAsync(db, run, original, milestone.Missions, ct);
             var names = string.Join(" + ", focuses);
             var eligible = await LearningPathV4Data.QuestionsAsync(db, run.CenterId, run.StudentId, path.SubjectId,
                 new[] { run.Session.TopicNodeId }, run.Session.ClassId, ct);
-            var smallBank = focuses.Any(focus => eligible.Count(question => LearningPathRemediation.Focuses(question).Contains(focus, StringComparer.OrdinalIgnoreCase)) < 3);
-            if (original.RemediationRound > 0 && streak >= LearningPathPacing.ReadyStreak && secure && lastSet < LearningPathPacing.MaxSetsPerSkill)
+            if (original.RemediationRound > 0 && passingSets >= LearningPathRemediation.RequiredPassingSets)
             {
                 var root = original.RemediationRootMissionId ?? original.MissionId;
                 var unfinishedLessons = milestone.Missions.Where(mission => mission.Purpose == "Study" && mission.RemediationRootMissionId == root)
@@ -146,28 +167,27 @@ public static class LearningPathFollowUp
                 foreach (var lesson in (await db.LearningPathSessions.Where(session => session.CenterId == run.CenterId && session.LearningPathId == path.LearningPathId &&
                     session.Status == LearningPathSessionStatus.NotStarted).ToListAsync(ct)).Where(session => unfinishedLessons.Contains(session.SessionId)))
                 { lesson.Status = LearningPathSessionStatus.Skipped; lesson.UpdatedAt = now; lesson.RowVersion++; }
-                explanation = $"Đã củng cố {names}: đạt ít nhất 80% trên tối thiểu 3 câu khác nhau mỗi phần và 2 bộ liên tiếp. Quay lại bộ luyện tổng hợp; chỉ bài tự kiểm tra mới xác nhận nắm vững cả chủ đề.";
+                explanation = $"Đã có {passingSets} bộ ôn đạt trên 80%, không cần liên tiếp. Quay lại bộ luyện tổng hợp; chỉ bài tự kiểm tra mới xác nhận nắm vững cả chủ đề.";
                 next = Set($"Rèn kỹ năng: {milestone.Title} · bộ {nextMainNumber}", original.TargetDifficulty ?? 2, false, 0);
                 code = "FOCUS_REPAIR_RETURN";
             }
-            else if (lastSet >= LearningPathPacing.MaxSetsPerSkill || original.RemediationRound > 0 && (smallBank || original.RemediationRound >= LearningPathRemediation.MaxRounds))
+            else if (lastSet >= LearningPathPacing.MaxSetsPerSkill || original.RemediationRound > 0 && (eligible.Count == 0 || original.RemediationRound >= LearningPathRemediation.MaxRounds))
             {
-                explanation = smallBank
-                    ? $"Chưa thể xác nhận {names}: ngân hàng chưa đủ 3 câu khác nhau cho mỗi phần. Không lặp vô hạn hoặc coi nhớ đáp án là đã vững; hãy nhờ giáo viên bổ sung câu và hỗ trợ phần này."
+                explanation = eligible.Count == 0
+                    ? $"Chưa có câu hỏi phù hợp để tiếp tục ôn {names}. Hãy nhờ giáo viên bổ sung câu hỏi."
                     : $"Đã luyện {lastSet} bộ, trong đó có {original.RemediationRound} vòng ôn {names}. Tạm dừng thêm bộ tự động; nên xem lại ví dụ và nhờ giáo viên hỗ trợ hoặc điều chỉnh lộ trình trước khi luyện tiếp. Chưa xác nhận đã vững cả chủ đề.";
-                code = smallBank ? "FOCUS_REPAIR_NEEDS_QUESTIONS" : "FOCUS_REPAIR_SUPPORT";
+                code = eligible.Count == 0 ? "FOCUS_REPAIR_NEEDS_QUESTIONS" : "FOCUS_REPAIR_SUPPORT";
             }
             else
             {
                 var target = original.TargetDifficulty ?? 2;
                 if (accuracy < LearningPathPacing.RepairRate) target = (byte)Math.Max(1, target - 1);
-                next = Set($"Rèn lại bằng bài tập: {names} · vòng {round}", target, true, streak);
+                next = Set($"Rèn lại bằng bài tập: {names} · vòng {round}", target, true, 0);
                 next.RemediationFocuses = focuses;
                 next.RemediationRound = round;
                 next.RemediationSourceMissionId = original.MissionId;
                 next.RemediationRootMissionId = original.RemediationRootMissionId ?? original.MissionId;
-                explanation = $"Bộ vừa học cho thấy cần củng cố {names}. Học lại qua ví dụ, rồi luyện vòng {round}: khoảng 80% câu đúng phần này và một ít câu đối chiếu, ưu tiên câu khác chưa làm. Cần 2 bộ liên tiếp từ 80% và ít nhất 3 câu khác nhau mỗi phần trước khi trở lại luyện tổng hợp."
-                    + (smallBank ? " Ngân hàng còn ít câu ở phần yếu; kết quả sẽ chưa đủ để kết luận đã vững." : "");
+                explanation = $"Bộ vừa làm đạt {pct}%. Đã có {passingSets}/{LearningPathRemediation.RequiredPassingSets} bộ ôn đạt trên 80%, không cần liên tiếp. Luyện vòng {round} để đủ 2 bộ đạt rồi chuyển sang bộ luyện tổng hợp. Ưu tiên câu khác chưa làm ở phần {names}.";
                 if (original.RemediationRound == 0 || accuracy < LearningPathPacing.RepairRate)
                     supportStudy = new ProposedMissionDto {
                         MissionId = Guid.NewGuid().ToString(), SkillId = next.SkillId, Purpose = "Study", Title = $"Ôn lại: {names}",

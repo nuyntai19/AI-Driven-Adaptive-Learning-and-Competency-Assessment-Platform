@@ -139,6 +139,8 @@ public class QuestionLearningFeedbackDto
     public string Explanation { get; set; } = "";
     public string MethodGuide { get; set; } = "";
     public string NextStep { get; set; } = "";
+    public string? AiReasoningFeedback { get; set; }
+    public decimal? AiReasoningScore { get; set; }
 }
 
 public class V4SessionEvaluationResultDto
@@ -158,7 +160,7 @@ public class V4SessionEvaluationResultDto
 
     public bool HasPendingReview { get; set; }
     public DateTime EvaluatedAt { get; set; }
-    /// <summary>Practice/review score: correct answers (hinted ones count half) over graded answers.</summary>
+    /// <summary>Practice/review answer accuracy. Non-answers and skips count in the denominator; unresolved grades leave the percentage unavailable.</summary>
     public decimal? PracticeAccuracy { get; set; }
     /// <summary>Passed, but some evidence still waits for a teacher.</summary>
     public bool IsProvisional { get; set; }
@@ -169,9 +171,11 @@ public class V4SessionEvaluationResultDto
 
 public class AiReasoningReviewDto
 {
-    /// <summary>Average AI reasoning quality on a 0-10 scale; a missing or empty explanation counts as 0.</summary>
-    public decimal Score { get; set; }
+    /// <summary>Average known AI reasoning quality for questions requiring or containing an explanation. Unavailable scores are excluded.</summary>
+    public decimal? Score { get; set; }
+    public uint MissingExplanations { get; set; }
     public uint AnalyzedAnswers { get; set; }
+    /// <summary>Questions requiring an explanation or containing a separately supplied explanation.</summary>
     public uint TotalAnswers { get; set; }
     public uint ValidExplanations { get; set; }
     public uint WeakExplanations { get; set; }

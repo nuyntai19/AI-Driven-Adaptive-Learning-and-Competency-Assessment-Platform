@@ -219,7 +219,11 @@ export const RichMathEditor = forwardRef<RichMathEditorRef, RichMathEditorProps>
   // Hydrate DOM on initial mount or external value changes
   useEffect(() => {
     if (viewMode !== "visual") return;
-    if (isLocalChangeRef.current && !disabled) {
+    // Ignore only an echo of the DOM we just emitted. An unchanged local
+    // input can leave this flag set until a genuinely external update (OCR,
+    // restored draft) arrives; that update still needs to hydrate the editor.
+    if (isLocalChangeRef.current && !disabled && editorRef.current &&
+      serializeEditorDom(editorRef.current, singleLine) === value) {
       isLocalChangeRef.current = false;
       checkEmpty();
       return;
@@ -231,7 +235,7 @@ export const RichMathEditor = forwardRef<RichMathEditorRef, RichMathEditorProps>
         handleOpenMathNode(span, false));
       checkEmpty();
     }
-  }, [value, viewMode, disabled, handleOpenMathNode, checkEmpty]);
+  }, [value, viewMode, disabled, singleLine, handleOpenMathNode, checkEmpty]);
 
   useEffect(() => {
     if (!disabled || !activeMathNode) return;

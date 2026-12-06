@@ -4,6 +4,8 @@ import { startLearningMission, abandonMissionRun, getMissionRun, getActivityAiFe
 import { useAuthStore } from "../../stores/authStore";
 import { ScratchpadInlinePanel, type ScratchpadInlinePanelHandle } from "../math/ScratchpadInlinePanel";
 import { transcribeHandwriting } from "../../api/handwritingApi";
+import { prepareAttemptAttachmentUpload } from "../../api/learningFeedbackApi";
+import { getActivityAttachment } from "../../api/learningPathApi";
 import { readScratchpadPhoto } from "../../utils/scratchpadPngImport";
 import { deriveFinalAnswer } from "../../utils/finalAnswer";
 import { answerReasoningPlaceholder, answerWorkPlaceholder, usesMathInput } from "../../utils/answerPlaceholders";
@@ -83,6 +85,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
           clientSubmissionId: typeof draft.clientSubmissionId === "string" ? draft.clientSubmissionId : crypto.randomUUID(), questionId: a.question?.question.questionId,
           skipped: !hasAnswer, finalAnswer: hasAnswer ? String(draft.finalAnswer) : "SKIPPED",
           reasoningText: typeof draft.reasoningText === "string" ? draft.reasoningText : undefined,
+          drawingUploadToken: hasAnswer && typeof draft.drawingUploadToken === "string" ? draft.drawingUploadToken : undefined,
           timeSpentSeconds: typeof draft.timeSpentSeconds === "number" ? draft.timeSpentSeconds : 0,
         });
         updateActivity(a.activityRunId, { status: res.activityStatus, submittedResponse: hasAnswer ? String(draft.finalAnswer) : "Đã bỏ qua câu này" });
@@ -108,7 +111,13 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
     queryFn: () => evaluateMissionRunV4(run.data!.sessionRunId), enabled: !reviewing && !reviewBeforeFinish && !!run.data && !current && !feedbackActivity && run.data.activities.length > 0 && (run.data.activities.every(done) || expired),
     retry: false, staleTime: Infinity, refetchInterval: query => query.state.data?.outcome === "PendingGrading" ? 3000 : false, refetchIntervalInBackground: true });
   // Drop the cached run on close: reopening must read the server state (saved draft, hints, a cancelled or finished run).
-  const close = () => { cache.removeQueries({ queryKey: ["mission-run"] }); void cache.invalidateQueries({ queryKey: ["learning-agenda"] }); void cache.invalidateQueries({ queryKey: ["learning-paths"] }); onClose(); };
+  const close = () => {
+    cache.removeQueries({ queryKey: ["mission-run"] });
+    for (const name of ["learning-agenda", "learning-paths", "studentTwin", "studentTwinHistory", "studentDashboard", "student-workspace-summary"])
+      void cache.invalidateQueries({ queryKey: [name] });
+    onClose();
+  };
+  const requestClose = () => { void (async () => { if (!draftGuard.current || await draftGuard.current()) close(); })(); };
   const [paused, setPaused] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   // Stays open from one question to the next, like the assignment player.
@@ -122,7 +131,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
     return () => clearInterval(timer);
   }, [paused, runActive, current]);
   const dialogRef = useRef<HTMLElement>(null);
-  useModalAccessibility({ isOpen: isOpen && !!mission, onClose: close, containerRef: dialogRef });
+  useModalAccessibility({ isOpen: isOpen && !!mission, onClose: requestClose, containerRef: dialogRef });
   const abandon = useMutation({ mutationFn: () => abandonMissionRun(mission!.missionId, run.data!.sessionRunId), onSuccess: () => close() });
   const submittedCount = activities.filter(done).length;
   const feedbackDraft = feedbackActivity ? activityDraft(feedbackActivity) : {};
@@ -140,7 +149,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
         <div className="flex shrink-0 items-center gap-2">
           {runActive && <span className="font-mono text-sm tabular-nums text-slate-500" title={remainingSeconds != null ? "Thời gian làm bài còn lại" : "Thời gian học thực tế (không tính lúc tạm dừng)"}>{clock(remainingSeconds ?? activeSeconds)}</span>}
           {runActive && !paused && remainingSeconds == null && <button className="rounded-lg border px-3 py-1 text-sm" onClick={() => { setPaused(true); setConfirmCancel(false); }}>Tạm dừng</button>}
-          <button className="rounded-lg border px-3 py-1" aria-label="Đóng và giữ tiến độ" title="Đóng · tiến độ và bản nháp được giữ" disabled={finish.isPending} onClick={() => { void (async () => { if (!draftGuard.current || await draftGuard.current()) close(); })(); }}>×</button>
+          <button className="rounded-lg border px-3 py-1" aria-label="Đóng và giữ tiến độ" title="Đóng · tiến độ và bản nháp được giữ" disabled={finish.isPending} onClick={requestClose}>×</button>
         </div>
       </header>
       <div className="min-h-0 w-full flex-1 overflow-y-auto">
@@ -210,15 +219,17 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
               <RichMathText className="whitespace-pre-wrap" text={feedbackDraft.reasoningText} />}
           </section>}
           {feedbackActivity.learningFeedback && <Feedback feedback={feedbackActivity.learningFeedback} />}
+          <SubmittedActivityImage activity={feedbackActivity} />
           {feedbackActivity.content && <div className="rounded-xl border p-4"><h3 className="font-semibold">Cách hiểu em đã nộp</h3><p className="mt-2 whitespace-pre-wrap text-sm">{feedbackActivity.submittedResponse ?? "Chưa có nội dung để hiển thị."}</p></div>}
           {(feedbackActivity.learningFeedback || feedbackActivity.content) && <TutorFeedback activity={feedbackActivity} automatic />}
           <button className="rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white" onClick={() => setFeedbackActivity(null)}>{reviewBeforeFinish ? "Quay lại phần kiểm tra" : current ? "Câu tiếp theo" : "Xem tổng kết buổi học"}</button></div>}
         {current && !feedbackActivity && <div hidden={paused}><Activity subjectId={subjectId} key={current.activityRunId} activity={current} paused={paused} activeTool={activeTool} onActiveToolChange={setActiveTool}
-          draftGuard={reviewBeforeFinish ? draftGuard : undefined}
-          onDraftSaved={reviewBeforeFinish ? (draftPayload, draftRevision) => updateActivity(current.activityRunId, { draftPayload, draftRevision }) : undefined}
+          draftGuard={draftGuard}
+          onDraftSaved={(draftPayload, draftRevision) => updateActivity(current.activityRunId, { draftPayload, draftRevision })}
           onDeferred={reviewBeforeFinish ? () => setSelectedId(null) : undefined}
           onSubmitted={(res, submittedResponse) => {
-          const updated = { ...current, status: res.activityStatus, learningFeedback: res.learningFeedback, submittedResponse };
+          const latest = cache.getQueryData<MissionRunDto>(key)?.activities.find(a => a.activityRunId === current.activityRunId) ?? current;
+          const updated = { ...latest, status: res.activityStatus, learningFeedback: res.learningFeedback, submittedResponse };
           cache.setQueryData<MissionRunDto>(key, old => old ? { ...old, activities: old.activities.map(a => a.activityRunId === current.activityRunId ? updated : a) } : old);
           if (reviewBeforeFinish) setSelectedId(null);
           void run.refetch();
@@ -254,7 +265,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
             <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-5 text-indigo-950">
               <h3 className="text-xl font-semibold">{nextLabel ? "Đã xong phần kiểm tra này" : outcomeNames[evaluation.data.outcome] ?? evaluation.data.outcome}</h3>
               {evaluation.data.isProvisional && <p className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">Tạm đạt · chờ giáo viên xác nhận</p>}
-              {evaluation.data.practiceAccuracy != null && <p className="mt-3 text-3xl font-bold">{Math.round(evaluation.data.practiceAccuracy * 100)}%</p>}
+              {evaluation.data.practiceAccuracy != null && <div className="mt-3"><p className="text-sm font-semibold">Tỷ lệ đáp án đúng</p><p className="text-3xl font-bold">{Math.round(evaluation.data.practiceAccuracy * 100)}%</p><p className="mt-1 text-xs">Chỉ phản ánh đáp án; phần trình bày được đánh giá riêng bên dưới.</p></div>}
               {evaluation.data.decisionReasons.map((r, i) => <p className="mt-3 text-sm leading-relaxed" key={i}>{r}</p>)}
               {evaluation.data.aiReasoningReview && <AiReasoningReview review={evaluation.data.aiReasoningReview} />}
               {evaluation.data.nextStep && <p className="mt-3 rounded-lg bg-white p-3 text-sm font-medium dark:bg-slate-900">Bước tiếp theo: {evaluation.data.nextStep}</p>}
@@ -275,6 +286,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
           </details>;
         })}
         {!reviewBeforeFinish && !current && !feedbackActivity && run.data?.activities.filter(a => a.question && done(a)).map(a => <details key={a.activityRunId} className="rounded-xl border border-slate-200 p-4"><summary className="cursor-pointer font-semibold">Xem lại câu {a.activityOrder}</summary><RichMathText className="mt-3" text={a.question!.question.questionText} />
+          <SubmittedActivityImage activity={a} />
           {a.learningFeedback ? <><Feedback feedback={a.learningFeedback} /><TutorFeedback activity={a} /></> : <button className="mt-3 underline" onClick={() => void run.refetch()}>Tải lời giải sau khi nộp cả bộ</button>}</details>)}
       </div>
       </div>
@@ -286,8 +298,8 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
 function AiReasoningReview({ review }: { review: AiReasoningReviewDto }) {
   return <section aria-label="AI đánh giá phần giải thích" className="mt-4 rounded-lg border border-violet-200 bg-white p-4 text-slate-900 dark:border-violet-800 dark:bg-slate-900 dark:text-slate-100">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h4 className="text-sm font-semibold">AI đánh giá tổng quát bài làm kèm giải thích</h4>
-      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{review.score}/10</p>
+      <h4 className="text-sm font-semibold">AI chấm phần trình bày</h4>
+      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{review.score == null ? "Chưa có điểm" : `${review.score}/10`}</p>
     </div>
     <p className="mt-2 text-sm leading-relaxed">{review.summary}</p>
     <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Điểm tham khảo do AI chấm phần lập luận. Không thay đổi điểm theo câu đúng ở trên, không dùng để xác nhận năng lực; giáo viên có thể điều chỉnh.</p>
@@ -320,11 +332,12 @@ function text(value: unknown): string { return typeof value === "string" || type
 function Feedback({ feedback: f }: { feedback: QuestionLearningFeedbackDto }) {
   return <section aria-label="Phản hồi câu trả lời" className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/60 p-5 text-slate-900">
     <h3 className="text-lg font-semibold">{f.isCorrect == null ? "Đã lưu bài, đang chờ chấm" : f.isCorrect ? "Đáp án đúng" : "Cùng sửa câu này"}</h3>
-    <p className="text-xs text-slate-500">{f.status === "Reviewed" ? "Kết quả đã xử lý" : f.status === "PendingTeacherReview" ? "Còn chờ giáo viên xác nhận" : "Phản hồi ban đầu · nhận xét sâu có thể bổ sung sau"}</p>
+    <p className="text-xs text-slate-500">{f.status === "Reviewed" ? "Kết quả đã xử lý" : f.status === "NeedsExplanation" ? "Chưa có phần trình bày để đánh giá" : f.status === "AiReviewUncertain" ? "AI chưa thể kết luận phần trình bày" : f.status === "PendingTeacherReview" ? "Còn chờ giáo viên xác nhận" : "Phản hồi ban đầu · nhận xét sâu có thể bổ sung sau"}</p>
     <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg bg-white p-3"><p className="text-xs text-slate-500">Em đã trả lời</p><RichMathText className="mt-1" text={f.submittedAnswer} /></div><div className="rounded-lg bg-white p-3"><p className="text-xs text-slate-500">Đáp án tham khảo</p><RichMathText className="mt-1" text={f.correctAnswer} /></div></div>
     <div><p className="font-semibold">Lời giải ngân hàng · nguyên văn</p><RichMathText className="mt-1 whitespace-pre-wrap" text={f.explanation || "Câu này chưa có lời giải được biên soạn."} /></div>
     <details><summary className="cursor-pointer font-semibold">Cách tiếp cận dạng bài</summary><RichMathText className="mt-2 whitespace-pre-wrap" text={f.methodGuide} /></details>
     <p className="rounded-lg border border-indigo-100 bg-white p-3 text-sm">{f.nextStep}</p>
+    {f.aiReasoningFeedback && <div className="rounded-lg border border-violet-200 bg-white p-3 text-sm"><h4 className="font-semibold">AI chấm phần trình bày · {f.aiReasoningScore == null ? "Chưa có điểm" : `${f.aiReasoningScore}/10`}</h4><RichMathText className="mt-2 whitespace-pre-wrap" text={f.aiReasoningFeedback} /></div>}
   </section>;
 }
 function TutorFeedback({ activity, automatic = false }: { activity: ActivityRunDto; automatic?: boolean }) {
@@ -333,18 +346,46 @@ function TutorFeedback({ activity, automatic = false }: { activity: ActivityRunD
   const query = useQuery({ queryKey: ["learning-tutor", actor?.centerId, actor?.userId, activity.activityRunId], queryFn: () => getActivityAiFeedback(activity.activityRunId),
     initialData: activity.aiFeedback ?? undefined, enabled: requested, staleTime: Infinity, retry: false, refetchOnWindowFocus: false });
   const value = query.data;
+  const waiting = requested && query.isFetching;
+  const unavailable = !!query.error || value?.status === "Unavailable";
   const understanding: Record<string, string> = { Understood: "Cách hiểu phù hợp", PartlyUnderstood: "Hiểu đúng một phần, cần bổ sung", Misunderstood: "Có điểm cần sửa", NotEnoughContext: "Cần diễn giải thêm để đánh giá" };
-  return <section aria-label="Nhận xét trợ giảng AI" className="mt-4 space-y-3 rounded-xl border border-violet-200 bg-violet-50 p-5 text-slate-900">
+  return <section aria-label="Nhận xét trợ giảng AI" aria-busy={waiting} className="mt-4 space-y-3 rounded-xl border border-violet-200 bg-violet-50 p-5 text-slate-900">
     <h3 className="font-semibold">Trợ giảng AI · tiếng Việt</h3>
     {!requested && <button className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm font-semibold" onClick={() => setRequested(true)}>Nhờ AI nhận xét và giải thích</button>}
-    {requested && query.isPending && <p role="status" className="text-sm">AI đang đọc bài và chuẩn bị nhận xét. Em có thể tiếp tục học trong lúc chờ.</p>}
-    {(query.error || value?.status === "Unavailable") && <div className="text-sm"><p>{value?.comment || "Chưa lấy được nhận xét AI. Bài làm vẫn được giữ."}</p><button className="mt-2 font-semibold underline" onClick={() => void query.refetch()}>Thử nhận xét AI lại</button></div>}
-    {value?.status === "Generated" && <><p className="text-sm font-semibold">{understanding[value.understanding] ?? "Nhận xét tham khảo"}</p><RichMathText className="whitespace-pre-wrap text-sm" text={value.comment} />
+    <div role="status" aria-live="polite" aria-atomic="true">
+      {waiting && <div className="flex items-start gap-3 rounded-lg border border-violet-200 bg-white p-3 text-sm">
+        <span aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-violet-200 border-t-violet-600 motion-reduce:animate-none" />
+        <div><p className="font-semibold">AI đang soạn câu trả lời…</p><p className="mt-1">AI đang đọc bài và chuẩn bị nhận xét. Em có thể tiếp tục học trong lúc chờ.</p></div>
+      </div>}
+      {!waiting && unavailable && <p className="text-sm">{value?.comment || "Chưa lấy được nhận xét AI. Bài làm vẫn được giữ. Em có thể thử lại."}</p>}
+      {!waiting && value?.status === "Generated" && <p className="text-sm font-semibold">AI đã hoàn tất nhận xét.</p>}
+    </div>
+    {unavailable && <button type="button" disabled={waiting} className="rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60" onClick={() => void query.refetch()}>{waiting ? "Đang nhận xét…" : "Thử nhận xét AI lại"}</button>}
+    {!waiting && value?.status === "Generated" && <><p className="text-sm font-semibold">{understanding[value.understanding] ?? "Nhận xét tham khảo"}</p><RichMathText className="whitespace-pre-wrap text-sm" text={value.comment} />
       <h4 className="font-semibold">{activity.content ? "Cách hiểu đúng và ví dụ của AI" : "Lời giải riêng của AI"}</h4><RichMathText className="whitespace-pre-wrap text-sm" text={value.aiSolution} />
       <h4 className="font-semibold">Điểm cần sửa / bước tiếp theo</h4><RichMathText className="whitespace-pre-wrap text-sm" text={value.correction} />
       <p className="text-xs text-slate-500">Nhận xét AI để hỗ trợ học; không thay điểm chấm hoặc xác nhận thành thạo. {value.generatedAt && new Date(value.generatedAt).toLocaleString("vi-VN")}</p></>}
   </section>;
 }
+function SubmittedActivityImage({ activity }: { activity: ActivityRunDto }) {
+  const actor = useAuthStore(s => s.user);
+  const token = text(activityDraft(activity).drawingUploadToken);
+  const image = useQuery({ queryKey: ["activity-image", actor?.centerId, actor?.userId, activity.activityRunId, token],
+    queryFn: ({ signal }) => getActivityAttachment(activity.activityRunId, signal), enabled: !!token, retry: false });
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!image.data) return;
+    const next = URL.createObjectURL(image.data); setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [image.data]);
+  if (!token) return null;
+  return <details className="mt-3 rounded-xl border p-3"><summary className="cursor-pointer font-semibold">Ảnh bài làm đã nộp</summary>
+    {url && <img src={url} alt="Ảnh bài làm đã nộp" className="mt-3 h-auto max-w-full rounded-lg" />}
+    {image.isPending && <p role="status">Đang tải ảnh…</p>}
+    {image.error && <button type="button" className="mt-2 underline" onClick={() => void image.refetch()}>Thử tải ảnh lại</button>}
+  </details>;
+}
+
 function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onActiveToolChange, draftGuard, onDraftSaved, onDeferred }: {
   activity: ActivityRunDto; subjectId: string; paused: boolean; activeTool: AssistantToolTab | null;
   onActiveToolChange: (tool: AssistantToolTab | null) => void;
@@ -357,6 +398,10 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   const [initialSeconds] = useState(typeof restored.timeSpentSeconds === "number" ? restored.timeSpentSeconds : 0);
   const [answer, setAnswer] = useState(text(restored.finalAnswer));
   const [reasoning, setReasoning] = useState(text(restored.reasoningText));
+  const [drawingUploadToken, setDrawingUploadToken] = useState(text(restored.drawingUploadToken));
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [attachmentError, setAttachmentError] = useState("");
+  const attachmentSequence = useRef(0);
   const [errorStep, setErrorStep] = useState(text(restored.selectedErrorStep));
   const [revision, setRevision] = useState(a.draftRevision);
   const [lastSaved, setLastSaved] = useState(a.draftPayload ?? "");
@@ -379,20 +424,25 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   const workedExamples = Array.isArray(payload.examples) ? (payload.examples as Record<string, unknown>[])
     .map(e => ({ question: text(e.question), steps: Array.isArray(e.steps) ? (e.steps as unknown[]).map(text).filter(Boolean) : [], answer: text(e.answer) }))
     .filter(e => e.question) : [];
-  const currentDraft = JSON.stringify({ readyToSubmit: answered(a), clientSubmissionId: text(restored.clientSubmissionId) || submissionId, timeSpentSeconds: initialSeconds, finalAnswer: answer, reasoningText: reasoning, selectedErrorStep: errorStep, ...(onDeferred && deferred(a) ? { deferred: true } : {}) });
+  const currentDraft = JSON.stringify({ readyToSubmit: answered(a), clientSubmissionId: text(restored.clientSubmissionId) || submissionId, timeSpentSeconds: initialSeconds, finalAnswer: answer, reasoningText: reasoning, drawingUploadToken: drawingUploadToken || undefined, selectedErrorStep: errorStep, ...(onDeferred && deferred(a) ? { deferred: true } : {}) });
   const save = useMutation({ mutationFn: (draft: string) => saveActivityDraft(a.activityRunId, { expectedRevision: revision, draftPayload: JSON.stringify({ ...JSON.parse(draft), timeSpentSeconds: initialSeconds + elapsedSeconds() }) }),
     onSuccess: (res, draft) => { if (res.hasConflict) { setConflict(true); setNotice("Bản nháp đã thay đổi ở thiết bị khác. Giữ nội dung hiện tại và mở lại nhiệm vụ để xem bản đã lưu; không tự ghi đè."); }
       else { onDraftSaved?.(JSON.stringify({ ...JSON.parse(draft), timeSpentSeconds: initialSeconds + elapsedSeconds() }), res.draftRevision); setRevision(res.draftRevision); setLastSaved(draft); setNotice("Đã lưu bản nháp trên server."); } },
     onError: e => setNotice(`Chưa đồng bộ bản nháp: ${e.message}. Nội dung vẫn ở màn hình; hãy lưu lại trước khi đóng.`) });
-  const submit = useMutation({ mutationFn: (skipped: boolean) => submitActivity(a.activityRunId, { clientSubmissionId: submissionId,
+  const submit = useMutation({ mutationFn: async (skipped: boolean) => {
+    if (drawingUploadToken && !skipped && currentDraft !== lastSaved) {
+      if ((await save.mutateAsync(currentDraft)).hasConflict) throw new Error("Bản nháp đã thay đổi. Hãy mở lại bài trước khi nộp.");
+    }
+    return submitActivity(a.activityRunId, { clientSubmissionId: text(restored.clientSubmissionId) || submissionId,
     questionId: q ? q.questionId : undefined, finalAnswer: skipped ? "SKIPPED" : answer, skipped, reasoningText: reasoning || undefined,
-    selectedErrorStep: errorStep || undefined, timeSpentSeconds: elapsedSeconds() }),
+    drawingUploadToken: skipped ? undefined : drawingUploadToken || undefined,
+    selectedErrorStep: errorStep || undefined, timeSpentSeconds: elapsedSeconds() }); },
     onSuccess: (res, skipped) => onSubmitted(res, skipped ? "Đã bỏ qua câu này" : answer) });
   useEffect(() => {
     if (!draftGuard) return;
     draftGuard.current = async () => {
-      if (conflict || save.isPending || submit.isPending || assist.isPending || scanning) return false;
-      if (currentDraft === lastSaved || (!answer && !reasoning && !errorStep && !lastSaved)) return true;
+      if (conflict || save.isPending || submit.isPending || assist.isPending || scanning || attachmentBusy || attachmentError) return false;
+      if (currentDraft === lastSaved || (!answer && !reasoning && !errorStep && !drawingUploadToken && !lastSaved)) return true;
       try { return !(await save.mutateAsync(currentDraft)).hasConflict; } catch { return false; }
     };
     return () => { draftGuard.current = null; };
@@ -406,9 +456,9 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
     } catch { /* The draft mutation displays the error and keeps the current question open. */ }
   };
   const [hints, setHints] = useState<AssistanceResponseDto[]>([]);
-  // Ba phương thức nhập cho câu tự luận: bàn phím / vẽ trên A4 (có thước,
+  // Ba phương thức nhập cho bài làm và giải thích trắc nghiệm: bàn phím / vẽ trên A4 (có thước,
   // compa, tam giác, trục Oxy cho bài hình học) / ảnh chụp. Kết quả quét đổ
-  // vào ô bài làm duy nhất (đáp án suy ra từ dòng cuối) nên nháp server
+  // vào ô giải thích cho trắc nghiệm, hoặc ô bài làm cho tự luận; nháp server
   // không đổi.
   const actorUser = useAuthStore(s => s.user);
   const [inputMode, setInputMode] = useWorkInputMode(subjectId);
@@ -417,6 +467,39 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const boardRef = useRef<ScratchpadInlinePanelHandle>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!text(restored.drawingUploadToken)) return;
+    const controller = new AbortController();
+    const sequence = attachmentSequence.current;
+    void getActivityAttachment(a.activityRunId, controller.signal).then(blob => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (!controller.signal.aborted && sequence === attachmentSequence.current) setPhotoUrl(String(reader.result));
+      };
+      reader.readAsDataURL(blob);
+    }).catch(() => {
+      if (!controller.signal.aborted && sequence === attachmentSequence.current)
+        setAttachmentError("Chưa tải được ảnh đã lưu. Hãy thử tải lại ảnh hoặc xóa ảnh đính kèm trước khi nộp.");
+    });
+    return () => controller.abort();
+    // Restore once for this activity; uploads and removals invalidate this request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a.activityRunId]);
+  const attachImage = async (blob: Blob, dataUrl: string) => {
+    const sequence = ++attachmentSequence.current;
+    setPhotoUrl(dataUrl); setDrawingUploadToken(""); setAttachmentError(""); setAttachmentBusy(true);
+    try {
+      const uploaded = await prepareAttemptAttachmentUpload(blob);
+      if (sequence === attachmentSequence.current) setDrawingUploadToken(uploaded.drawingUploadToken);
+      return sequence === attachmentSequence.current;
+    } catch {
+      if (sequence === attachmentSequence.current) setAttachmentError("Chưa tải được ảnh lên. Hãy thử lại hoặc xóa ảnh trước khi nộp.");
+      return false;
+    } finally { if (sequence === attachmentSequence.current) setAttachmentBusy(false); }
+  };
+  const removeImage = () => {
+    attachmentSequence.current++; setPhotoUrl(null); setDrawingUploadToken(""); setAttachmentError(""); setScanMsg("");
+  };
   // One single work box for question activities: the student writes the
   // whole solution once; the submitted final answer is derived from it.
   const workText = reasoning || answer;
@@ -427,7 +510,8 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   const applyScan = (scanned: string) => {
     const lines = scanned.split("\n").map(s => s.trim()).filter(Boolean);
     if (!lines.length) { setScanMsg("Không đọc được chữ viết trong ảnh. Hãy viết rõ hơn hoặc gõ bằng bàn phím."); return; }
-    if (q) handleWorkChange(scanned.trim());
+    if (q?.options?.length) setReasoning(scanned.trim());
+    else if (q) handleWorkChange(scanned.trim());
     else setAnswer(scanned.trim());
     setScanMsg("Đã quét nội dung vào bài làm. Hãy kiểm tra lại trước khi nộp.");
   };
@@ -438,26 +522,30 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
     finally { setScanning(false); }
   };
   const handleScanBoard = async () => {
-    if (scanning) return;
-    const snap = boardRef.current ? await boardRef.current.exportSnapshot() : null;
-    if (!snap) { setScanMsg("Hãy viết bài giải lên giấy A4 trước khi quét."); return; }
-    setPhotoUrl(snap.dataUrl);
-    await runScan(snap.dataUrl);
+    if (scanning || attachmentBusy || save.isPending) return;
+    setAttachmentBusy(true);
+    try {
+      const snap = boardRef.current ? await boardRef.current.exportSnapshot() : null;
+      if (!snap) { setAttachmentBusy(false); setScanMsg("Hãy viết bài giải lên giấy A4 trước khi quét."); return; }
+      if (await attachImage(snap.blob, snap.dataUrl)) await runScan(snap.dataUrl);
+    } catch { setAttachmentBusy(false); setScanMsg("Chưa chụp được bài làm trên A4. Hãy thử lại."); }
   };
   const handlePhotoFile = async (file: File | null) => {
-    if (!file || scanning) return;
-    try { const { dataUrl } = await readScratchpadPhoto(file); setPhotoUrl(dataUrl); await runScan(dataUrl); }
-    catch (e) { setScanMsg(e instanceof Error ? e.message : "Không đọc được tệp ảnh."); }
+    if (!file || scanning || attachmentBusy || save.isPending) return;
+    setAttachmentBusy(true);
+    try { const { blob, dataUrl } = await readScratchpadPhoto(file); if (await attachImage(blob, dataUrl)) await runScan(dataUrl); }
+    catch (e) { setAttachmentBusy(false); setScanMsg(e instanceof Error ? e.message : "Không đọc được tệp ảnh."); }
   };
   const addHints = (list: AssistanceResponseDto[]) => setHints(h => [...h, ...list].filter((x, i, all) => all.findIndex(y => y.hintLevel === x.hintLevel) === i)
     .sort((x, y) => (x.hintLevel ?? 0) - (y.hintLevel ?? 0)));
   const assist = useMutation({ mutationFn: (step: number) => requestActivityAssistance(a.activityRunId, { stepIndex: step }), onSuccess: r => addHints([r]) });
+  const saveDraft = save.mutate;
   useEffect(() => {
     // A hint request writes the same activity row; saving at the same moment would be reported as a conflict.
-    if (conflict || save.isPending || submit.isPending || assist.isPending || currentDraft === lastSaved || (!answer && !reasoning && !errorStep)) return;
-    const timer = setTimeout(() => save.mutate(currentDraft), 1200);
+    if (conflict || attachmentBusy || attachmentError || save.isPending || submit.isPending || assist.isPending || currentDraft === lastSaved || (!answer && !reasoning && !errorStep && !drawingUploadToken && !lastSaved)) return;
+    const timer = setTimeout(() => saveDraft(currentDraft), 1200);
     return () => clearTimeout(timer);
-  }, [currentDraft, lastSaved, answer, reasoning, errorStep, conflict, save.isPending, submit.isPending, assist.isPending, save.mutate]);
+  }, [currentDraft, lastSaved, answer, reasoning, errorStep, drawingUploadToken, scanning, attachmentBusy, attachmentError, conflict, save.isPending, submit.isPending, assist.isPending, saveDraft]);
   const independent = a.activityType === "IndependentCheck" || a.activityType === "TransferChallenge";
   // Re-open hints already revealed for this activity (e.g. after pausing or reloading); the server does not count them again.
   const restoredHints = useRef(false);
@@ -469,7 +557,7 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   }, [a.activityRunId, a.assistanceRequestedCount, independent]);
   // Pausing flushes the draft immediately instead of waiting for the autosave delay.
   useEffect(() => {
-    if (paused && !conflict && currentDraft !== lastSaved && (answer || reasoning || errorStep)) save.mutate(currentDraft);
+    if (paused && !conflict && !attachmentBusy && !attachmentError && !scanning && currentDraft !== lastSaved && (answer || reasoning || errorStep || drawingUploadToken || lastSaved)) save.mutate(currentDraft);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused]);
   const lastHint = hints[hints.length - 1];
@@ -483,6 +571,7 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   const smallAction = "rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-60 transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transform-none";
   const layout = !q ? "space-y-5" : `grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]${toolOpen ? " xl:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,4fr)]" : ""}`;
   return <form className={layout} onSubmit={e => { e.preventDefault();
+    if (scanning || attachmentBusy || attachmentError) { setNotice("Hãy chờ ảnh tải xong hoặc xử lý lỗi ảnh đính kèm trước khi nộp."); return; }
     // RichMathEditor không có thuộc tính required như textarea: chặn nộp
     // trống ở đây thay cho kiểm tra của trình duyệt trước đây.
     if (q && !q.options?.length && !workText.trim()) { setNotice("Hãy viết bài làm trước khi nộp câu này."); return; }
@@ -517,37 +606,43 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
     </div>
     <div className="min-w-0 space-y-4">
       {a.activityType === "FindError" && <label className="block text-sm font-medium">Bước nào sai?<input required className={field} value={errorStep} onChange={e => setErrorStep(e.target.value)} placeholder="Số bước" /></label>}
-      <WorkToolbar showModes={!q?.options?.length} mode={inputMode} onModeChange={setInputMode} showTools={mathInput && !!q} activeTool={toolOpen ? activeTool : null}
+      <WorkToolbar showModes={true} mode={inputMode} onModeChange={setInputMode} showTools={mathInput && !!q} activeTool={toolOpen ? activeTool : null}
         onToggleTool={tool => onActiveToolChange(activeTool === tool ? null : tool)} />
-      {!q?.options?.length && inputMode === "draw" && <div className="space-y-2">
+      {inputMode === "draw" && <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-slate-500 dark:text-slate-400">Giấy A4 có thước, compa, tam giác và trục Oxy</span>
-          <button type="button" onClick={() => void handleScanBoard()} disabled={scanning} className={`${smallAction} bg-indigo-600 text-white hover:bg-indigo-700`}>{scanning ? "Đang quét…" : "Quét bài làm trên A4"}</button>
+          <button type="button" onClick={() => void handleScanBoard()} disabled={scanning || attachmentBusy || save.isPending} className={`${smallAction} bg-indigo-600 text-white hover:bg-indigo-700`}>{attachmentBusy ? "Đang tải ảnh…" : scanning ? "Đang quét…" : "Đính kèm và quét bài làm trên A4"}</button>
         </div>
-        <div className="h-[calc(100vh-17rem)] min-h-[520px]"><ScratchpadInlinePanel ref={boardRef} centerId={actorUser?.centerId ?? ""} userId={actorUser?.userId ?? ""} clientSubmissionId={`mission:${a.activityRunId}`} backgroundImageUrl={photoUrl} onAttachSnapshot={(_b, url) => setPhotoUrl(url)} questionNode={q ? <RichMathText text={q.questionText} /> : a.content ? <span className="font-semibold">{a.content.title}</span> : undefined} /></div>
+        <div className="h-[calc(100vh-17rem)] min-h-[520px]"><ScratchpadInlinePanel ref={boardRef} centerId={actorUser?.centerId ?? ""} userId={actorUser?.userId ?? ""} clientSubmissionId={`mission:${a.activityRunId}`} backgroundImageUrl={photoUrl} onAttachSnapshot={(blob, url) => { if (!attachmentBusy && !save.isPending) void attachImage(blob, url); }} questionNode={q ? <RichMathText text={q.questionText} /> : a.content ? <span className="font-semibold">{a.content.title}</span> : undefined} /></div>
       </div>}
-      {!q?.options?.length && inputMode === "photo" && <div className="space-y-2">
+      {inputMode === "photo" && <div className="space-y-2">
         <input ref={photoInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Chọn ảnh bài giải" onChange={e => { const f = e.target.files?.[0] ?? null; e.target.value = ""; void handlePhotoFile(f); }} />
-        {photoUrl ? <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-          <img src={photoUrl} alt="Ảnh bài giải đã tải lên" className="h-14 w-20 rounded-lg border border-slate-300 bg-white object-cover" />
-          <p className="min-w-[150px] flex-1 text-xs text-slate-500 dark:text-slate-400">Ảnh chỉ dùng để quét chữ vào bài làm, không lưu kèm buổi học.</p>
-          <button type="button" onClick={() => void runScan(photoUrl)} disabled={scanning} className={`${smallAction} bg-indigo-600 text-white hover:bg-indigo-700`}>{scanning ? "Đang quét…" : "Quét lại"}</button>
-          <button type="button" onClick={() => photoInputRef.current?.click()} disabled={scanning} className={`${smallAction} border border-slate-300 dark:border-slate-600`}>Đổi ảnh</button>
-        </div> : <button type="button" onClick={() => photoInputRef.current?.click()} disabled={scanning} className="w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 px-4 py-6 text-center disabled:opacity-60 dark:border-slate-600">
-          <span className="block text-sm font-semibold">{scanning ? "Đang quét ảnh…" : "Chụp hoặc tải ảnh bài giải lên"}</span>
-          <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Hệ thống sẽ quét nội dung vào ô bài làm bên dưới</span>
-        </button>}
+        <button type="button" onClick={() => photoInputRef.current?.click()} disabled={scanning || attachmentBusy || save.isPending} className="w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 px-4 py-6 text-center disabled:opacity-60 dark:border-slate-600">
+          <span className="block text-sm font-semibold">{attachmentBusy ? "Đang tải ảnh…" : scanning ? "Đang quét ảnh…" : photoUrl || drawingUploadToken ? "Đổi ảnh bài giải" : "Chụp hoặc tải ảnh bài giải lên"}</span>
+          <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">Ảnh được đính kèm bài nộp, giữ nguyên hình vẽ và đồ thị; chữ được quét vào ô bài làm.</span>
+        </button>
       </div>}
+      {(photoUrl || drawingUploadToken) && <section aria-label="Ảnh đính kèm bài làm" className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+        <p className="text-sm font-semibold">Ảnh đính kèm bài làm</p>
+        {photoUrl && <details><summary className="cursor-pointer text-sm font-medium"><img src={photoUrl} alt="Ảnh bài giải đính kèm" className="mb-2 max-h-32 rounded-lg border object-contain" />Xem ảnh lớn</summary><img src={photoUrl} alt="Ảnh bài giải kích thước lớn" className="mt-3 h-auto w-full rounded-lg" /></details>}
+        <p className="text-xs text-slate-500">{attachmentBusy ? "Đang tải ảnh lên…" : drawingUploadToken ? "Ảnh sẽ được lưu cùng bản nháp và bài nộp. Hình vẽ vẫn được giữ khi không quét ra chữ." : "Ảnh chưa tải lên thành công."}</p>
+        <div className="flex flex-wrap gap-2">
+          {photoUrl && <button type="button" disabled={scanning || attachmentBusy} onClick={() => void runScan(photoUrl)} className={smallAction}>Quét lại chữ</button>}
+          {attachmentError && photoUrl && <button type="button" disabled={attachmentBusy || scanning || save.isPending} onClick={() => { void fetch(photoUrl).then(r => r.blob()).then(blob => attachImage(blob, photoUrl)); }} className={smallAction}>Thử tải ảnh lại</button>}
+          <button type="button" disabled={attachmentBusy || scanning || save.isPending} onClick={removeImage} className={smallAction}>Xóa ảnh đính kèm</button>
+        </div>
+      </section>}
+      {attachmentError && <p role="alert" className="text-sm text-red-600">{attachmentError}</p>}
       {scanMsg && <p role="status" className="text-xs font-medium text-indigo-700 dark:text-indigo-300">{scanMsg}</p>}
       {!q?.options?.length && (q ? <div><span className="text-sm font-medium">Bài làm của em</span><div className="mt-2"><WorkTextBox math={mathInput} label="Bài làm của em" value={workText} onChange={handleWorkChange} minHeight="120px" placeholder={answerWorkPlaceholder(mathInput)} /></div><div className="mt-2"><GradedAnswerPreview answer={answer} questionType={q.questionType} evaluationMode={q.answerEvaluationMode} wholeWork={!mathInput} /></div></div>
         : <label className="block text-sm font-medium">{a.activityType === "FindError" ? "Sửa lại bước sai" : "Em hiểu hoặc rút ra điều gì?"}<textarea required rows={3} className={field} value={answer} onChange={e => setAnswer(e.target.value)} /></label>)}
       {q?.options?.length ? <div><span className="text-sm font-medium">Giải thích vì sao em chọn đáp án này{q.reasoningRequired ? " (bắt buộc)" : " (nếu có)"}</span><div className="mt-2"><WorkTextBox math={mathInput} label="Giải thích vì sao em chọn đáp án này" value={reasoning} onChange={setReasoning} minHeight="96px" placeholder={answerReasoningPlaceholder(mathInput)} /></div></div> : null}
       {notice && <p role="status" className="text-sm text-slate-500">{notice}</p>}
       {(submit.error || assist.error) && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{extractProblemDetails(submit.error ?? assist.error).message}</p>}
-      <div className="flex flex-wrap gap-3"><button disabled={submit.isPending || save.isPending || assist.isPending || conflict} type="submit" className="rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white disabled:opacity-40">{submit.isPending ? "Đang lưu bài…" : q ? onDeferred ? "Lưu đáp án và tiếp tục" : "Nộp câu trả lời" : "Hoàn thành hoạt động"}</button>
-        <button type="button" disabled={save.isPending || conflict} className="rounded-xl border px-4 py-3" onClick={() => save.mutate(currentDraft)}>Lưu bản nháp</button>
-        {q && <button type="button" disabled={submit.isPending || save.isPending || assist.isPending || conflict} className="rounded-xl border px-4 py-3" onClick={() => void defer()}>{onDeferred ? "Để làm sau" : "Bỏ qua câu này"}</button>}
-        {!independent && <button type="button" disabled={assist.isPending || !moreHints} className="rounded-xl border border-amber-300 px-4 py-3 text-amber-900 disabled:opacity-50 dark:text-amber-200"
+      <div className="flex flex-wrap gap-3"><button disabled={submit.isPending || save.isPending || assist.isPending || conflict || scanning || attachmentBusy || !!attachmentError} type="submit" className="rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white disabled:opacity-40">{submit.isPending ? "Đang lưu bài…" : q ? onDeferred ? "Lưu đáp án và tiếp tục" : "Nộp câu trả lời" : "Hoàn thành hoạt động"}</button>
+        <button type="button" disabled={save.isPending || conflict || scanning || attachmentBusy || !!attachmentError} className="rounded-xl border px-4 py-3" onClick={() => save.mutate(currentDraft)}>Lưu bản nháp</button>
+        {q && <button type="button" disabled={submit.isPending || save.isPending || assist.isPending || conflict || scanning || attachmentBusy || !!attachmentError} className="rounded-xl border px-4 py-3" onClick={() => void defer()}>{onDeferred ? "Để làm sau" : "Bỏ qua câu này"}</button>}
+        {!independent && <button type="button" disabled={assist.isPending || !moreHints || scanning || attachmentBusy || save.isPending} className="rounded-xl border border-amber-300 px-4 py-3 text-amber-900 disabled:opacity-50 dark:text-amber-200"
           onClick={() => assist.mutate(hints.length)}>{assist.isPending ? "Đang mở gợi ý…" : hints.length === 0 ? "Gợi ý" : moreHints ? `Gợi ý tiếp (${hints.length + 1}/${lastHint?.totalHints ?? "?"})` : "Đã mở hết gợi ý"}</button>}
       </div>
     </div>

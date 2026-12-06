@@ -84,13 +84,15 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
             result.Outcome = "ActivityOnlyCompleted";
             // Practice and review are scored (hinted answers count half) so the loop can step up, repeat or step down.
             var graded = activities.Where(a => a.ActivityType is "Practice" or "Review").SelectMany(a => a.IssuedItems.Select(i => (a, i)))
-                .Where(x => x.i.Attempt != null && x.i.SolutionExposedAt == null && !x.i.Attempt.Skipped)
-                .Select(x => (Correct: analyses.FirstOrDefault(r => r.AttemptId == x.i.AttemptId)?.OverrideIsCorrect ?? x.i.Attempt!.IsCorrect, Hinted: x.a.AssistanceRequestedCount > 0))
-                .Where(x => x.Correct.HasValue).ToList();
-            result.PracticeAccuracy = LearningPathPacing.Accuracy(graded.Count, graded.Count(x => x.Correct == true), graded.Count(x => x.Correct == true && x.Hinted));
+                .Where(x => x.i.QuestionId.HasValue && x.i.SolutionExposedAt == null)
+                .Select(x => (Correct: LearningPracticeScoring.Correctness(x.i.Attempt, analyses.FirstOrDefault(r => r.AttemptId == x.i.AttemptId)), Hinted: x.a.AssistanceRequestedCount > 0))
+                .ToList();
+            result.PracticeAccuracy = graded.Any(x => !x.Correct.HasValue) ? null :
+                LearningPathPacing.Accuracy(graded.Count, graded.Count(x => x.Correct == true), graded.Count(x => x.Correct == true && x.Hinted));
             reason = result.PracticeAccuracy.HasValue
                 ? $"Bộ luyện: đúng {graded.Count(x => x.Correct == true)}/{graded.Count} câu ({Math.Round(result.PracticeAccuracy.Value * 100)}%{(graded.Any(x => x.Correct == true && x.Hinted) ? ", câu có gợi ý tính một nửa" : "")}). Luyện tập không tự xác nhận đã nắm vững; bài tự kiểm tra mới xác nhận."
-                : "Đã hoàn thành hoạt động học. Việc này không tự xác nhận đã nắm vững kỹ năng; hãy làm tự kiểm tra khi đủ điều kiện.";
+                : graded.Count == 0 ? "Đã hoàn thành hoạt động học. Việc này không tự xác nhận đã nắm vững kỹ năng; hãy làm tự kiểm tra khi đủ điều kiện."
+                : $"Chưa thể chốt tỷ lệ đáp án đúng: còn {graded.Count(x => !x.Correct.HasValue)}/{graded.Count} câu chưa có kết quả chấm. Không loại câu chưa chấm khỏi tổng số để nâng điểm.";
         }
         else
         {
@@ -163,7 +165,18 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
             }
         }
         result.DecisionReasons.Add(reason);
-        if (result.Outcome != "PendingGrading") result.AiReasoningReview = ReasoningReview(attempts.Where(a => !a.Skipped).ToList(), analyses);
+        if (result.Outcome != "PendingGrading")
+        {
+            var questionIds = attempts.Select(a => a.QuestionId).Distinct().ToList();
+            // Read only the explanation requirement. Joining a soft-deleted question
+            // into the attempt query must not hide a historical submission or alter its score.
+            var reasoningRequired = await db.Questions.IgnoreQueryFilters().AsNoTracking()
+                .Where(q => q.CenterId == centerId && questionIds.Contains(q.QuestionId))
+                .ToDictionaryAsync(q => q.QuestionId, q => q.ReasoningRequired, cancellationToken);
+            var imageAttempts = (await db.AttemptAttachments.AsNoTracking().Where(a => a.CenterId == centerId && ids.Contains(a.AttemptId))
+                .Select(a => a.AttemptId).ToListAsync(cancellationToken)).ToHashSet();
+            result.AiReasoningReview = ReasoningReview(attempts.Where(a => !a.Skipped).ToList(), analyses, reasoningRequired, imageAttempts);
+        }
         var terminal = result.Outcome is "Passed" or "NeedsSupport" or "Inconclusive" or "TimedOut" or "ActivityOnlyCompleted";
         var targetStatus = terminal ? SessionRunStatus.Completed : result.Outcome == "PendingGrading" ? SessionRunStatus.Grading :
             result.Outcome == "PendingTeacherReview" ? SessionRunStatus.NeedsReview : SessionRunStatus.InProgress;
@@ -203,19 +216,30 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
     /// The AI analyses of a run, summed up as a reference "explanation" score. Only real AI analyses count (rule-based
     /// fallbacks are not a judgment of the explanation); teacher corrections win. The run outcome above never uses it.
     /// </summary>
-    internal static AiReasoningReviewDto? ReasoningReview(List<Attempt> answered, List<ReasoningAnalysis> analyses)
+    internal static AiReasoningReviewDto? ReasoningReview(List<Attempt> answered, List<ReasoningAnalysis> analyses,
+        IReadOnlyDictionary<ulong, bool> reasoningRequired, IReadOnlySet<ulong>? imageAttempts = null)
     {
-        var reviewed = answered.Select(a => (Attempt: a, Analysis: analyses.FirstOrDefault(r => r.AttemptId == a.AttemptId)))
-            .Where(x => x.Analysis is { IsFallback: false }).ToList();
-        if (reviewed.Count == 0) return null;
+        // The single work box also populates ReasoningText with the final answer.
+        // That does not make an answer-only question an explanation exercise.
+        static bool HasExplanation(Attempt a) => !string.IsNullOrWhiteSpace(a.ReasoningText) &&
+            !string.Equals(a.ReasoningText.Trim(), a.FinalAnswer.Trim(), StringComparison.OrdinalIgnoreCase);
+        var applicable = answered.Where(a => reasoningRequired.GetValueOrDefault(a.QuestionId) || HasExplanation(a)).ToList();
+        var reviewed = applicable.Select(a => (Attempt: a, Analysis: analyses.FirstOrDefault(r => r.AttemptId == a.AttemptId)))
+            .Where(x => x.Analysis is { IsFallback: false } &&
+                (x.Analysis.OverrideReasoningQuality ?? x.Analysis.ReasoningQuality).HasValue).ToList();
+        if (applicable.Count == 0) return null;
+        var missing = applicable.Count(a => !AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(a.ReasoningText) && imageAttempts?.Contains(a.AttemptId) != true);
         decimal Quality(ReasoningAnalysis r) => Math.Clamp(r.OverrideReasoningQuality ?? r.ReasoningQuality ?? 0m, 0m, 100m);
         var valid = reviewed.Count(x => Quality(x.Analysis!) >= 70m);
         var invalid = reviewed.Count(x => Quality(x.Analysis!) < 40m);
         var correctButUnexplained = reviewed.Count(x => (x.Analysis!.OverrideIsCorrect ?? x.Attempt.IsCorrect) == true && Quality(x.Analysis!) < 40m);
-        var score = Math.Round(reviewed.Average(x => Quality(x.Analysis!)) / 10m, 1);
-        var summary = $"AI đã xem {reviewed.Count}/{answered.Count} câu kèm phần giải thích: {valid} câu giải thích tốt, {reviewed.Count - valid - invalid} câu giải thích chưa đủ, {invalid} câu giải thích sai hoặc bỏ trống.";
-        if (correctButUnexplained > 0) summary += $" Có {correctButUnexplained} câu chọn đúng nhưng chưa giải thích được vì sao — nên xem lại lời giải của các câu này.";
-        return new AiReasoningReviewDto { Score = score, AnalyzedAnswers = (uint)reviewed.Count, TotalAnswers = (uint)answered.Count,
+        decimal? score = reviewed.Count == 0 ? null : Math.Round(reviewed.Average(x => Quality(x.Analysis!)) / 10m, 1);
+        var summary = $"AI đã đánh giá {reviewed.Count}/{applicable.Count} câu có yêu cầu giải thích hoặc có phần giải thích riêng: {valid} câu giải thích tốt, {reviewed.Count - valid - invalid} câu giải thích chưa đủ, {invalid} câu giải thích chưa đạt.";
+        if (correctButUnexplained > 0) summary += $" Có {correctButUnexplained} câu trả lời đúng nhưng phần giải thích chưa đạt — nên xem lại lời giải của các câu này.";
+        if (missing > 0) summary += $" Có {missing}/{applicable.Count} câu chưa có nội dung lập luận để đánh giá (bỏ trống hoặc chỉ ghi chưa biết).";
+        if (reviewed.Count == 0) summary += " Chưa có điểm AI cho phần trình bày; tỷ lệ đáp án đúng không phải điểm lập luận.";
+        return new AiReasoningReviewDto { Score = score, AnalyzedAnswers = (uint)reviewed.Count, TotalAnswers = (uint)applicable.Count,
+            MissingExplanations = (uint)missing,
             ValidExplanations = (uint)valid, WeakExplanations = (uint)(reviewed.Count - valid - invalid), InvalidExplanations = (uint)invalid,
             CorrectButUnexplained = (uint)correctButUnexplained, Summary = summary };
     }
