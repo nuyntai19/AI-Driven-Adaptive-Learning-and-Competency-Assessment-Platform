@@ -108,8 +108,8 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
     },
   });
   const evaluation = useQuery({ queryKey: ["mission-evaluation", actor?.centerId, actor?.userId, run.data?.sessionRunId],
-    queryFn: () => evaluateMissionRunV4(run.data!.sessionRunId), enabled: !reviewing && !reviewBeforeFinish && !!run.data && !current && !feedbackActivity && run.data.activities.length > 0 && (run.data.activities.every(done) || expired),
-    retry: false, staleTime: Infinity, refetchInterval: query => query.state.data?.outcome === "PendingGrading" ? 3000 : false, refetchIntervalInBackground: true });
+    queryFn: () => evaluateMissionRunV4(run.data!.sessionRunId), enabled: isOpen && !reviewBeforeFinish && !!run.data && (!reviewing || run.data.status === "Completed") && !current && !feedbackActivity && run.data.activities.length > 0 && (run.data.activities.every(done) || expired),
+    retry: false, staleTime: Infinity, refetchInterval: query => query.state.data?.outcome === "PendingGrading" || (query.state.data?.aiReasoningReview?.pendingAnswers ?? 0) > 0 ? 3000 : false, refetchIntervalInBackground: true });
   // Drop the cached run on close: reopening must read the server state (saved draft, hints, a cancelled or finished run).
   const close = () => {
     cache.removeQueries({ queryKey: ["mission-run"] });
@@ -236,6 +236,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
           if ((current.activityType === "Practice" && res.learningFeedback) || current.content) setFeedbackActivity(updated);
         }} /></div>}
         {reviewing && run.data && !feedbackActivity && <div className="rounded-xl bg-indigo-50 p-4 text-indigo-950"><h3 className="font-semibold">{outcomeNames[run.data.outcome] ?? "Bài làm đã lưu"}</h3><p className="mt-2 text-sm">Chọn số câu hoặc mở phần bên dưới để xem lại câu trả lời và lời giải đã lưu.</p></div>}
+        {reviewing && !feedbackActivity && evaluation.data?.aiReasoningReview && <AiReasoningReview review={evaluation.data.aiReasoningReview} />}
         {!reviewing && evaluation.isFetching && !evaluation.data && run.data && !current && !feedbackActivity && <p role="status">Đang tổng kết buổi học…</p>}
         {!reviewing && evaluation.error && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">Chưa lấy được kết quả. Bài đã nộp vẫn được giữ. {extractProblemDetails(evaluation.error).message}
           <button className="ml-2 underline" onClick={() => void evaluation.refetch()}>Đánh giá lại</button></div>}
@@ -299,7 +300,7 @@ function AiReasoningReview({ review }: { review: AiReasoningReviewDto }) {
   return <section aria-label="AI đánh giá phần giải thích" className="mt-4 rounded-lg border border-violet-200 bg-white p-4 text-slate-900 dark:border-violet-800 dark:bg-slate-900 dark:text-slate-100">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h4 className="text-sm font-semibold">AI chấm phần trình bày</h4>
-      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{review.score == null ? "Chưa có điểm" : `${review.score}/10`}</p>
+      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{review.score == null ? (review.pendingAnswers ?? 0) > 0 ? "Đang chấm…" : (review.failedAnswers ?? 0) > 0 ? "Chưa chấm được" : "Chưa có điểm" : `${review.score}/10`}</p>
     </div>
     <p className="mt-2 text-sm leading-relaxed">{review.summary}</p>
     <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Điểm tham khảo do AI chấm phần lập luận. Không thay đổi điểm theo câu đúng ở trên, không dùng để xác nhận năng lực; giáo viên có thể điều chỉnh.</p>

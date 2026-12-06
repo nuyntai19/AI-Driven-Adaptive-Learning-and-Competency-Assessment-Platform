@@ -745,6 +745,8 @@ export interface V4SessionEvaluationResultDto {
 }
 
 export interface AiReasoningReviewDto {
+  pendingAnswers?: number;
+  failedAnswers?: number;
   score: number | null;
   missingExplanations?: number;
   analyzedAnswers: number;

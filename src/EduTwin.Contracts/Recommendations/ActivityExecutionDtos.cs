@@ -171,6 +171,8 @@ public class V4SessionEvaluationResultDto
 
 public class AiReasoningReviewDto
 {
+    public uint PendingAnswers { get; set; }
+    public uint FailedAnswers { get; set; }
     /// <summary>Average known AI reasoning quality for questions requiring or containing an explanation. Unavailable scores are excluded.</summary>
     public decimal? Score { get; set; }
     public uint MissingExplanations { get; set; }

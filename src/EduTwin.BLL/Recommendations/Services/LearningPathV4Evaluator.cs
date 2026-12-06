@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EduTwin.BLL.Recommendations.Planning;
+using EduTwin.BLL.AssessmentAndReasoning.Processing;
 using EduTwin.Contracts.AssessmentAndReasoning;
 using EduTwin.Contracts.Recommendations;
 using EduTwin.DAL.AssessmentAndReasoning;
@@ -35,8 +36,8 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
         var evidence = ids.Count == 0 ? new List<EvidenceAssessment>() : await db.EvidenceAssessments.AsNoTracking().Where(e => e.CenterId == centerId && ids.Contains(e.AttemptId)).ToListAsync(cancellationToken);
         var latest = evidence.GroupBy(e => e.AttemptId).ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.EvaluatedAt).ThenByDescending(e => e.EvidenceAssessmentId).First());
         var analyses = ids.Count == 0 ? new List<ReasoningAnalysis>() : await db.ReasoningAnalyses.AsNoTracking().Where(a => a.CenterId == centerId && ids.Contains(a.AttemptId)).ToListAsync(cancellationToken);
-        var pending = ids.Count > 0 && await db.AIAnalysisJobs.AnyAsync(j => j.CenterId == centerId && ids.Contains(j.AttemptId) &&
-            (j.Status == AIJobStatus.Pending || j.Status == AIJobStatus.Processing), cancellationToken);
+        var jobs = ids.Count == 0 ? new List<AIAnalysisJob>() :
+            await db.AIAnalysisJobs.Where(j => j.CenterId == centerId && ids.Contains(j.AttemptId)).ToListAsync(cancellationToken);
         var independent = activities.Where(a => a.ActivityType is "IndependentCheck" or "TransferChallenge").SelectMany(a => a.IssuedItems).ToList();
         var baseline = run.PolicySnapshot?.RootElement.TryGetProperty("isPlacement", out var baselineFlag) == true && baselineFlag.ValueKind == JsonValueKind.True;
         if (baseline)
@@ -55,6 +56,8 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
             result.Outcome = "AwaitingSubmission";
             return result;
         }
+        var queuedPresentation = allDone ? await PresentationOnlyAnalysis.QueueAsync(db, run, attempts, analyses, jobs, now, cancellationToken) : 0;
+        var pending = jobs.Any(j => !PresentationOnlyAnalysis.IsRequested(j) && j.Status is AIJobStatus.Pending or AIJobStatus.Processing);
         string reason;
         if (!allDone && LearningAssessmentPolicy.ExpiresAt(run.PolicySnapshot, run.StartedAt) is { } expiry && now >= expiry)
         {
@@ -176,6 +179,13 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
             var imageAttempts = (await db.AttemptAttachments.AsNoTracking().Where(a => a.CenterId == centerId && ids.Contains(a.AttemptId))
                 .Select(a => a.AttemptId).ToListAsync(cancellationToken)).ToHashSet();
             result.AiReasoningReview = ReasoningReview(attempts.Where(a => !a.Skipped).ToList(), analyses, reasoningRequired, imageAttempts);
+            if (result.AiReasoningReview is { } review)
+            {
+                review.PendingAnswers = (uint)jobs.Count(j => PresentationOnlyAnalysis.IsRequested(j) && j.Status is AIJobStatus.Pending or AIJobStatus.Processing);
+                review.FailedAnswers = (uint)jobs.Count(j => PresentationOnlyAnalysis.IsRequested(j) && j.Status == AIJobStatus.FailedTerminal);
+                if (review.PendingAnswers > 0) review.Summary += $" Đang chờ AI chấm phần trình bày của {review.PendingAnswers} câu; kết quả đáp án đã được giữ nguyên.";
+                if (review.FailedAnswers > 0) review.Summary += $" Chưa lấy được điểm trình bày của {review.FailedAnswers} câu sau khi thử lại; kết quả đáp án đã được giữ nguyên.";
+            }
         }
         var terminal = result.Outcome is "Passed" or "NeedsSupport" or "Inconclusive" or "TimedOut" or "ActivityOnlyCompleted";
         var targetStatus = terminal ? SessionRunStatus.Completed : result.Outcome == "PendingGrading" ? SessionRunStatus.Grading :
@@ -207,6 +217,7 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
         var followUp = $"FollowUp:{sessionRunId}:";
         result.NextStep = await db.PathDecisions.AsNoTracking().Where(d => d.CenterId == centerId && (d.TriggerType.StartsWith(followUp) || d.TriggerType == $"ExamFollowUp:{sessionRunId}"))
             .OrderByDescending(d => d.DecisionId).Select(d => d.DecisionSummary).FirstOrDefaultAsync(cancellationToken);
+        if (queuedPresentation > 0) await db.SaveChangesAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
         // Next missions come from the real accepted route/agenda. No fabricated math mission and no direct Twin writes.
         return result;
@@ -223,7 +234,7 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
         // That does not make an answer-only question an explanation exercise.
         static bool HasExplanation(Attempt a) => !string.IsNullOrWhiteSpace(a.ReasoningText) &&
             !string.Equals(a.ReasoningText.Trim(), a.FinalAnswer.Trim(), StringComparison.OrdinalIgnoreCase);
-        var applicable = answered.Where(a => reasoningRequired.GetValueOrDefault(a.QuestionId) || HasExplanation(a)).ToList();
+        var applicable = answered.Where(a => reasoningRequired.GetValueOrDefault(a.QuestionId) || HasExplanation(a) || imageAttempts?.Contains(a.AttemptId) == true).ToList();
         var reviewed = applicable.Select(a => (Attempt: a, Analysis: analyses.FirstOrDefault(r => r.AttemptId == a.AttemptId)))
             .Where(x => x.Analysis is { IsFallback: false } &&
                 (x.Analysis.OverrideReasoningQuality ?? x.Analysis.ReasoningQuality).HasValue).ToList();

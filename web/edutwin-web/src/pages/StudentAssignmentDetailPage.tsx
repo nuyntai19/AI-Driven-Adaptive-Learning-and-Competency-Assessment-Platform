@@ -301,10 +301,6 @@ export const StudentAssignmentDetailPage: React.FC = () => {
       <div className="space-y-2.5">
         {questions.map((question, index) => {
           const timeSec = question.estimatedTimeSeconds || 120;
-          const isDone =
-            Boolean(question.latestAttempt) ||
-            question.attemptStatus === "Completed" ||
-            question.attemptStatus === "NeedsTeacherReview";
 
           return (
             <div
@@ -328,16 +324,12 @@ export const StudentAssignmentDetailPage: React.FC = () => {
 
                 <div className="flex items-center gap-2.5">
                   {renderAttemptStatusBadge(question)}
-                  {/* Midterm/final exams: no jumping straight into a question; only review once the exam is over. */}
-                  {!examUpcoming && (!isTermExam || isAssignmentFinished || isReadOnly) && <Link
+                  {/* Start/resume the entire assignment from the main action; question links are for review only. */}
+                  {!examUpcoming && (isAssignmentFinished || isReadOnly) && <Link
                     to={studentScopeUrl(`/hoc-tap/luyen-tap/${question.questionId}`, searchParams, { assignmentId:assignment.assignmentId })}
-                    className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transform-none ${
-                      isDone || isReadOnly
-                        ? "text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800"
-                        : "text-stone-100 bg-stone-900 hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-200"
-                    }`}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transform-none text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800"
                   >
-                    <span>{isDone || isReadOnly ? "Xem lại" : "Làm câu này"}</span>
+                    <span>Xem lại</span>
                     <span className="text-[11px]">→</span>
                   </Link>}
                 </div>

@@ -23,7 +23,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EduTwin.BLL.AssessmentAndReasoning.Processing;
 
-public sealed class AIAnalysisJobProcessor : IAIAnalysisJobProcessor
+public sealed partial class AIAnalysisJobProcessor : IAIAnalysisJobProcessor
 {
     private const string AnalysisFailureCode = "AI_ANALYSIS_ATTEMPT_FAILED";
     private const string AnalysisFailureMessage = "AI analysis attempt failed.";
@@ -179,6 +179,9 @@ public sealed class AIAnalysisJobProcessor : IAIAnalysisJobProcessor
                 initialJob.AttemptId,
                 AIAnalysisJobProcessingOutcome.NotFound);
         }
+
+        if (PresentationOnlyAnalysis.IsRequested(initialJob) && initialAttempt.Status == AttemptStatus.Completed)
+            return await ExecutePresentationOnlyAsync(initialJob, initialAttempt, workerId, cancellationToken);
 
         if (!CanComplete(initialAttempt.Status))
         {
