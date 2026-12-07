@@ -210,7 +210,11 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
                     if (!AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(attempt.FinalAnswer) && !hasEvidence)
                     { result.AiScoredQuestions++; continue; }
                     var analysis = analyses.FirstOrDefault(a => a.AttemptId == attempt.AttemptId);
-                    var proposed = analysis?.OverrideAwardedScore ?? (analysis is { IsFallback: false } ? analysis.SuggestedScore : null);
+                    if (analysis is { OverrideAwardedScore: null } &&
+                        AssessmentAndReasoning.AiProposalScorePolicy.RequiresZero(analysis, question.ReasoningRequired, hasEvidence))
+                        result.AiMissingRequiredReasoning++;
+                    var proposed = analysis?.OverrideAwardedScore ??
+                        AssessmentAndReasoning.AiProposalScorePolicy.Resolve(analysis, question.ReasoningRequired, hasEvidence);
                     if (proposed is not decimal score || score < 0 || score > question.MaxScore)
                     { result.AiUnresolvedQuestions++; continue; }
                     earned += score;

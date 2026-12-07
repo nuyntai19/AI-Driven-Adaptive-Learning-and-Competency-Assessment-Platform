@@ -56,6 +56,12 @@ public static class ReasoningEvidencePolicy
     public static bool ProviderFoundNoMethod(AnalyzeReasoningResponse response) =>
         response is { ReasoningVerdict: "Uncertain", ReasoningQuality: 0, MethodDetected: null };
 
+    // The processor stores a no-evidence quality of zero as null. Keep the
+    // provider's conclusion usable when projecting historical combined grades.
+    public static bool ProviderFoundNoMethod(EduTwin.DAL.AssessmentAndReasoning.ReasoningAnalysis analysis) =>
+        analysis.ReasoningVerdict == "Uncertain" && analysis.ReasoningQuality is null or 0m
+        && string.IsNullOrWhiteSpace(analysis.MethodDetected);
+
     public static bool HasEvidence(AnalyzeReasoningRequest request) => HasEvidence(
         request.StudentSubmission.ReasoningText, request.StudentSubmission.ImageParts.Count > 0,
         request.Question.QuestionType, request.StudentSubmission.FinalAnswer);

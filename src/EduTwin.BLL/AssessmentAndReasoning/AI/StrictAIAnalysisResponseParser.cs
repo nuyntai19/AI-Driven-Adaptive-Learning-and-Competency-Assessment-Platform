@@ -114,6 +114,18 @@ public sealed class StrictAIAnalysisResponseParser : IAIAnalysisResponseParser
                 || (!string.IsNullOrWhiteSpace(response.AiSolution) && !VietnameseFeedbackPolicy.HasVietnameseExplanation(response.AiSolution))))
                 throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.VietnameseExplanation);
 
+            // A provider may label an off-topic answer as Invalid while every
+            // issue only says Uncertain and it identifies no method or reasoning.
+            // Prefer the conservative observation in this narrow zero-credit case.
+            // Never change answer correctness, points, or a demonstrated Invalid claim.
+            if (currentGradingContract && response is {
+                AnswerAssessment: "Incorrect", SuggestedScore: 0m, ReasoningQuality: 0,
+                MethodDetected: null, ReasoningVerdict: "Invalid", UsesAlternativeMethod: false,
+                ReasoningIssues: { Count: > 0 } issues } &&
+                issues.All(i => i is not null && i.Verdict == "Uncertain") &&
+                response.SuggestedRubricScores.All(s => s.AwardedScore == 0m))
+                response = response with { ReasoningVerdict = "Uncertain" };
+
             _validator.Validate(request, response);
             if (request.VerifiedVisualEvidence is not null && response.CriterionDeductions is { Count: > 0 } deductions)
                 response = response with { SuggestedRubricScores = response.SuggestedRubricScores.Select(score => new RubricScoreInput {

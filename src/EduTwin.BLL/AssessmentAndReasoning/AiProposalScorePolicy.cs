@@ -8,6 +8,11 @@ public static class AiProposalScorePolicy
     public static decimal? Resolve(ReasoningAnalysis? analysis, bool reasoningRequired, bool hasReasoningEvidence)
     {
         if (analysis is null || analysis.IsFallback) return null;
-        return reasoningRequired && !hasReasoningEvidence ? 0m : analysis.SuggestedScore;
+        return RequiresZero(analysis, reasoningRequired, hasReasoningEvidence)
+            ? 0m : analysis.SuggestedScore;
     }
+
+    public static bool RequiresZero(ReasoningAnalysis analysis, bool reasoningRequired, bool hasReasoningEvidence) =>
+        !analysis.IsFallback && reasoningRequired &&
+        (!hasReasoningEvidence || ReasoningEvidencePolicy.ProviderFoundNoMethod(analysis));
 }

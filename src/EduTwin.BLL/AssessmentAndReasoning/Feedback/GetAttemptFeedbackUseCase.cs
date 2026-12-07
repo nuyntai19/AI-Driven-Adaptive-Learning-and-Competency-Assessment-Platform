@@ -322,7 +322,7 @@ public sealed class GetAttemptFeedbackUseCase : IGetAttemptFeedbackUseCase
                 SolutionType = suppressUnsupportedReasoning && analysis.AiSolution != null ? "MODEL_ANSWER" : analysis.SolutionType,
                 AiSolution = analysis.AiSolution,
                 SuggestedScore = AiProposalScorePolicy.Resolve(analysis, attempt.Question?.ReasoningRequired == true, hasReasoningEvidence),
-                SuggestedRubricGrade = attempt.Question?.ReasoningRequired == true && !hasReasoningEvidence
+                SuggestedRubricGrade = AiProposalScorePolicy.RequiresZero(analysis, attempt.Question?.ReasoningRequired == true, hasReasoningEvidence)
                     ? null : RubricGrade.Deserialize(analysis.SuggestedRubricGradeJson),
                 UsesAlternativeMethod = hasReasoningAnalysis && analysis.UsesAlternativeMethod
             };

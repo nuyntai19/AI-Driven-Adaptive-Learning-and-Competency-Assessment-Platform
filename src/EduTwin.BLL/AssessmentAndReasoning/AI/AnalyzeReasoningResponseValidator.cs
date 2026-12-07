@@ -60,7 +60,8 @@ public sealed class AnalyzeReasoningResponseValidator : IAnalyzeReasoningRespons
         if (response.SuggestedScore.HasValue)
         {
             if (request.Question.ReasoningRequired &&
-                !ReasoningEvidencePolicy.HasEvidence(request) && response.SuggestedScore > 0)
+                (!ReasoningEvidencePolicy.HasEvidence(request) || ReasoningEvidencePolicy.ProviderFoundNoMethod(response))
+                && response.SuggestedScore > 0)
                 throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.ReasoningConsistency);
             if (response.SuggestedScore < 0 || response.SuggestedScore > request.Question.MaxScore
                 || response.SuggestedScore != Math.Round(response.SuggestedScore.Value, 2))

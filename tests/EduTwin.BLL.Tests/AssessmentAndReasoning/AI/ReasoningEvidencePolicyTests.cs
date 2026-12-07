@@ -9,6 +9,21 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 public sealed class ReasoningEvidencePolicyTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ProviderRecognizedOffTopicWork_CannotKeepAnswerOnlyPointsWhenWorkIsRequired(bool required)
+    {
+        var original = Request("ưqfewgretn");
+        var request = original with { Question = original.Question with { ReasoningRequired = required } };
+        Assert.True(ReasoningEvidencePolicy.HasEvidence(request)); // Text heuristics cannot classify arbitrary gibberish.
+        var validator = new AnalyzeReasoningResponseValidator();
+        if (required)
+            Assert.Throws<AIAnalysisValidationException>(() => validator.Validate(request, Response()));
+        else validator.Validate(request, Response());
+        validator.Validate(request, Response() with { SuggestedScore = 0 });
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void IncompleteExplanationCanBeInconclusiveWithoutInventingAnInvalidClaim(bool identifiedMethod)
