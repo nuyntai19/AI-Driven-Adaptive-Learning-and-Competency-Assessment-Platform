@@ -155,7 +155,7 @@ public class CreateStudentUseCaseTests
         Assert.True(await db.StudentTwins.AnyAsync(t=>t.StudentId==user.UserId));
         Assert.True(await db.UserRoleAssignments.AnyAsync(r=>r.UserId==user.UserId));
         Assert.True(await db.ClassStudents.AnyAsync(m=>m.StudentId==user.UserId && m.ClassId==cls.ClassId));
-        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.Teachers(new([row with { Username="other",Contact=new(null,"+84912345678",null) }],true),default));
+        Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(await controller.Teachers(new([row with { Username="other",Subject=cls.Subject.SubjectCode,Contact=new("other@example.com","+84912345678",new DateOnly(1995,5,5)) }],true),default));
         _mockTenantContext.Setup(t=>t.Role).Returns("Teacher");
         Assert.IsType<Microsoft.AspNetCore.Mvc.ForbidResult>(await controller.ReadStudent(user.UserId,default));
     }
@@ -174,7 +174,7 @@ public class CreateStudentUseCaseTests
         var createStudent=new CreateStudentUseCase(db,_mockTenantContext.Object,hasher,_mockTimeProvider.Object,_mockLogger.Object);
         var createTeacher=new CreateTeacherUseCase(db,_mockTenantContext.Object,_mockTimeProvider.Object,hasher);
         var controller=new EduTwin.API.Controllers.CenterAccountsController(db,_mockTenantContext.Object,createTeacher,createStudent,Mock.Of<IAuthorizationService>(MockBehavior.Strict));
-        var row=new EduTwin.API.Controllers.RosterInput("intake.rotate","QA",10,cls.Subject.SubjectCode,null,new(null,null,null));
+        var row=new EduTwin.API.Controllers.RosterInput("intake.rotate","QA",10,cls.Subject.SubjectCode,null,new("intake.rotate@example.com","0912345679",new DateOnly(2005,5,10)));
         var batch=new EduTwin.API.Controllers.RosterBatch([row],false);
         var created=Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(teacher?await controller.Teachers(batch,default):await controller.Students(batch,default));
         var response=System.Text.Json.JsonSerializer.SerializeToElement(created.Value);

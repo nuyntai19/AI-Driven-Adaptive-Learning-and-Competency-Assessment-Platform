@@ -37,8 +37,8 @@ public sealed class CenterAccountsController(EduTwinDbContext db, ITenantContext
     [HttpPost("students"), Authorize(Policy="organization.students.create")]
     public Task<IActionResult> Students(RosterBatch batch, CancellationToken ct) => Import(batch,false,ct);
 
-    static (string? email,string? phone,string? error) Normalize(ContactInput input) =>
-        CenterContactPolicy.Normalize(input.Email, input.Phone, input.DateOfBirth);
+    static (string? email, string? phone, string? error) Normalize(ContactInput input, bool requireAll = false) =>
+        CenterContactPolicy.Normalize(input.Email, input.Phone, input.DateOfBirth, requireAll);
     Task<string?> Conflict(Guid? exclude,string? email,string? phone,CancellationToken ct) =>
         CenterContactPolicy.Conflict(db, tenant.CenterId, exclude, email, phone, ct);
     IActionResult Invalid(string detail) => BadRequest(new ProblemDetails {Status=400,Detail=detail});
@@ -61,7 +61,7 @@ public sealed class CenterAccountsController(EduTwinDbContext db, ITenantContext
                 IActionResult Fail(string why)=>Invalid($"Dòng {line}: {why}");
                 if(username.Length is <1 or >100 || name.Length is <1 or >200) return Fail("Kiểm tra tên đăng nhập và họ tên.");
                 if(!names.Add(username) || await db.Users.AnyAsync(u=>u.CenterId==tenant.CenterId && u.Username==username,ct)) return Fail("Tên đăng nhập đã tồn tại hoặc trùng trong tệp.");
-                var (email,phone,error)=Normalize(row.Contact);
+                var (email,phone,error)=Normalize(row.Contact, requireAll: true);
                 if(error!=null) return Fail(error);
                 if(email!=null && !emails.Add(email)) return Fail("Email trùng trong tệp.");
                 if(phone!=null && !phones.Add(phone)) return Fail("SĐT trùng trong tệp.");

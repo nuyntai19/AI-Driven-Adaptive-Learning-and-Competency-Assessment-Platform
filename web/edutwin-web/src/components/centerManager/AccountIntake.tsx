@@ -8,6 +8,13 @@ import { permissions } from "../../auth/permissions";
 import { httpClient } from "../../api/httpClient";
 import { Modal } from "./CenterManagerOverlays";
 import { readRosterExcel, rosterTemplate } from "../../utils/rosterExcel";
+import {
+  todayLocalIso,
+  validateBirthDate,
+  validateEmail,
+  validateManualIntakeForm,
+  validatePersonalPhone,
+} from "../../utils/accountContactValidation";
 
 type Kind = "teachers" | "students";
 type IssuedAccount = { username: string; temporaryPassword: string };
@@ -29,6 +36,8 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
   const cols = [...titles, ...(teacher ? ["Mã môn"] : ["Khối", "Tên lớp (phân cách ;)"])];
   const [mode, setMode] = useState<"manual" | "excel" | null>(null);
   const [form, setForm] = useState<string[]>([]);
+  const [touched, setTouched] = useState<boolean[]>([]);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
   const [filename, setFilename] = useState("");
@@ -46,13 +55,19 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
   const classes = useQuery({ queryKey: ["intake-classes", actor?.centerId, actor?.userId, grade],
     queryFn: () => currentClasses(grade), enabled: mode === "manual" && !teacher && canSeeClasses && !!grade });
   function open(m: typeof mode) {
-    setMode(m); setForm(Array(6).fill("")); setIds([]); setRows([]); setFilename(""); setMsg(""); setIssued([]); setValid(false);
+    setMode(m); setForm(Array(6).fill("")); setTouched(Array(6).fill(false)); setAttemptedSubmit(false);
+    setIds([]); setRows([]); setFilename(""); setMsg(""); setIssued([]); setValid(false);
   }
   function change(i: number, value: string) {
     setForm(prev => prev.map((v, j) => j === i ? value : v));
     if (i === 5) setIds([]);
     setMsg("");
   }
+  function touch(i: number) {
+    setTouched(prev => prev.map((v, j) => j === i ? true : v));
+  }
+  const maxBirthDate = todayLocalIso();
+  const manualValidation = validateManualIntakeForm(form, teacher, maxBirthDate);
   async function template() {
     try {
       const x = await import("xlsx");
@@ -88,11 +103,25 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
   }
   async function submit(preview: boolean) {
     if (busy) return;
+    if (mode === "manual") {
+      setAttemptedSubmit(true);
+      const check = validateManualIntakeForm(form, teacher, maxBirthDate);
+      if (!check.valid) {
+        const firstError = Object.values(check.errors)[0];
+        setMsg(firstError || "Vui lòng điền đầy đủ và đúng định dạng các trường bắt buộc.");
+        return;
+      }
+    }
     setBusy(true); setMsg("");
     try {
       const items = (mode === "manual" ? [form] : rows).map(([username, name, dob, email, phone, scope, classNames], i) => {
-        if (dob && !/^\d{4}-\d{2}-\d{2}$/.test(dob)) throw Error("Dòng " + (i + 2) + ": ngày sinh cần có dạng YYYY-MM-DD.");
-        return { username, name, contact: { dateOfBirth: dob || null, email, phone }, subject: teacher ? scope : null,
+        const dobErr = validateBirthDate(dob || "", true, maxBirthDate);
+        if (dobErr) throw Error("Dòng " + (i + 2) + ": " + dobErr);
+        const emailErr = validateEmail(email || "", true);
+        if (emailErr) throw Error("Dòng " + (i + 2) + ": " + emailErr);
+        const phoneErr = validatePersonalPhone(phone || "", true);
+        if (phoneErr) throw Error("Dòng " + (i + 2) + ": " + phoneErr);
+        return { username, name, contact: { dateOfBirth: dob.trim(), email: email.trim(), phone: phone.trim() }, subject: teacher ? scope : null,
           grade: teacher ? null : Number(scope), classes: classNames || null, classIds: mode === "manual" && !teacher ? ids : null };
       });
       const { data } = await httpClient.post(endpoint(kind), { rows: items, preview });
@@ -110,10 +139,29 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
   const note = "text-sm text-[var(--cm-text-secondary)]";
   const panel = "rounded-xl border border-[var(--cm-border)] p-4 space-y-3";
   const grid = "grid gap-3 sm:grid-cols-2";
+  function fieldError(i: number): string | undefined {
+    const err = manualValidation.errors[i];
+    if (!err) return undefined;
+    return attemptedSubmit || touched[i] || (form[i] ?? "").trim().length > 0 ? err : undefined;
+  }
   function field(i: number, type = "text") {
-    return <label className="grid gap-1 text-sm font-medium">{titles[i]}{i < 2 ? " *" : ""}
-      <input className="cm-field w-full" type={type} required={i < 2} value={form[i] || ""}
-        maxLength={i === 0 ? 100 : i === 1 ? 200 : undefined} onChange={e => change(i, e.target.value)} /></label>;
+    const err = fieldError(i);
+    const placeholder = i === 3 ? "ten@domain.com" : i === 4 ? "0912345678" : undefined;
+    return <label className="grid gap-1 text-sm font-medium">{titles[i]} *
+      <input
+        className="cm-field w-full"
+        type={type}
+        required
+        aria-invalid={!!err}
+        value={form[i] || ""}
+        placeholder={placeholder}
+        max={type === "date" ? maxBirthDate : undefined}
+        maxLength={i === 0 ? 100 : i === 1 ? 200 : i === 3 ? 254 : i === 4 ? 20 : undefined}
+        onBlur={() => touch(i)}
+        onChange={e => change(i, e.target.value)}
+      />
+      {err && <span className="text-xs font-normal text-rose-400">{err}</span>}
+    </label>;
   }
   const manual = mode === "manual", done = issued.length > 0;
   return <><div className="flex flex-wrap gap-2">
@@ -125,7 +173,7 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
     maxWidth="max-w-3xl"
     footer={<div className="flex flex-wrap items-center justify-end gap-2">
       <button className="cm-secondary-button" disabled={busy} onClick={() => open(null)}>{done ? "Đóng" : "Hủy"}</button>
-      {!done && (manual ? <button type="submit" form="cm-intake-form" className="cm-primary-button" disabled={busy || (teacher && (!canSeeSubjects || !subjects.data?.data.length))}>{busy ? "Đang tạo…" : "Tạo tài khoản " + label}</button>
+      {!done && (manual ? <button type="submit" form="cm-intake-form" className="cm-primary-button" disabled={busy || !manualValidation.valid || (teacher && (!canSeeSubjects || !subjects.data?.data.length))}>{busy ? "Đang tạo…" : "Tạo tài khoản " + label}</button>
         : <button className="cm-primary-button" disabled={busy || !rows.length} onClick={() => submit(!valid)}>{busy ? "Đang xử lý…" : valid ? "Xác nhận tạo " + rows.length + " tài khoản" : "Kiểm tra dữ liệu trong tệp"}</button>)}
     </div>}>
     <div className="space-y-4">
@@ -134,15 +182,19 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
         <section className={panel}><h3 className="font-semibold">Thông tin tài khoản</h3><div className={grid}>{field(0)}{field(1)}</div>
         <p className={note}>Hệ thống tạo mật khẩu tạm ngẫu nhiên khi lưu. {rotation}</p></section>
         <section className={panel}><h3 className="font-semibold">Thông tin cá nhân</h3><div className="grid gap-3 sm:grid-cols-3">{field(2, "date")}{field(3, "email")}{field(4, "tel")}</div>
-        <p className={note}>Nếu cung cấp, email và số điện thoại phải là duy nhất trong trung tâm.</p></section>
+        <p className={note}>Bắt buộc điền đầy đủ. Email và số điện thoại phải đúng định dạng và duy nhất trong trung tâm.</p></section>
         <section className={panel}><h3 className="font-semibold">{teacher ? "Phân công giảng dạy" : "Khối và lớp theo học"}</h3>
           {teacher ? <><label className="grid gap-1 text-sm font-medium">Môn giảng dạy *
-            <select className="cm-field" required value={form[5]} onChange={e => change(5, e.target.value)}>
+            <select className="cm-field" required aria-invalid={!!fieldError(5)} value={form[5]} onBlur={() => touch(5)} onChange={e => change(5, e.target.value)}>
               <option value="">Chọn môn đang hoạt động</option>{subjects.data?.data.map(s => <option key={s.subjectId} value={s.subjectCode}>{s.subjectName}</option>)}
-            </select></label><p className={note}>{!canSeeSubjects ? "Tài khoản chưa có quyền xem danh mục môn." : subjects.isError ? "Không tải được danh mục môn." : subjects.isPending ? "Đang tải danh mục môn…" : !subjects.data?.data.length ? "Trung tâm chưa có môn hoạt động." : ""}</p>
+            </select>
+            {fieldError(5) && <span className="text-xs font-normal text-rose-400">{fieldError(5)}</span>}
+          </label><p className={note}>{!canSeeSubjects ? "Tài khoản chưa có quyền xem danh mục môn." : subjects.isError ? "Không tải được danh mục môn." : subjects.isPending ? "Đang tải danh mục môn…" : !subjects.data?.data.length ? "Trung tâm chưa có môn hoạt động." : ""}</p>
             {subjects.isError && <button type="button" className="cm-secondary-button" onClick={() => subjects.refetch()}>Tải lại môn</button>}</> :
           <><label className="grid gap-1 text-sm font-medium">Khối *
-            <select className="cm-field" required value={form[5]} onChange={e => change(5, e.target.value)}><option value="">Chọn khối</option>{[10, 11, 12].map(g => <option key={g} value={g}>Khối {g}</option>)}</select></label>
+            <select className="cm-field" required aria-invalid={!!fieldError(5)} value={form[5]} onBlur={() => touch(5)} onChange={e => change(5, e.target.value)}><option value="">Chọn khối</option>{[10, 11, 12].map(g => <option key={g} value={g}>Khối {g}</option>)}</select>
+            {fieldError(5) && <span className="text-xs font-normal text-rose-400">{fieldError(5)}</span>}
+          </label>
           <fieldset className="space-y-2"><legend className="text-sm font-medium">Lớp theo học · không bắt buộc</legend>
             <p className={note}>{!canEnroll ? "Bạn chưa có quyền quản lý thành viên lớp. Có thể tạo hồ sơ chưa xếp lớp." : !grade ? "Chọn khối để xem các lớp phù hợp." : !canSeeClasses ? "Bạn chưa có quyền xem lớp. Có thể tạo hồ sơ chưa xếp lớp." : classes.isError ? "Không tải được danh sách lớp." : classes.isPending ? "Đang tải lớp…" : classes.data?.length ? "Chọn một hoặc nhiều lớp. Đã chọn: " + ids.length : "Chưa có lớp đang hoạt động trong khối này."}</p>
             {classes.isError && <button type="button" className="cm-secondary-button" onClick={() => classes.refetch()}>Tải lại lớp</button>}
@@ -154,7 +206,7 @@ export function AccountIntake({ kind, refresh }: { kind: Kind; refresh: () => vo
         </section>
       </fieldset></form> :
       <><section className={panel}><h3 className="font-semibold">1. Chuẩn bị danh sách</h3>
-        <p className={note}>Nhập ngày sinh bằng ô ngày Excel hoặc ghi ngày/tháng/năm (15/03/2010). Cũng chấp nhận 2010-03-15. Cột SĐT trong mẫu giữ nguyên số 0 đầu cho 100 dòng nhập liệu.</p>
+        <p className={note}>Bắt buộc điền đầy đủ Ngày sinh, Email và SĐT cá nhân hợp lệ. Nhập ngày sinh bằng ô ngày Excel hoặc ghi ngày/tháng/năm (15/03/2010) / 2010-03-15. Cột SĐT trong mẫu giữ nguyên số 0 đầu cho 100 dòng nhập liệu.</p>
         {!teacher && !canEnroll && <p className={note}>Bạn chưa có quyền quản lý thành viên lớp. Giữ tiêu đề cột Tên lớp và để trống giá trị ở tất cả các dòng.</p>}
         <button className="cm-secondary-button" onClick={template}>Tải tệp Excel mẫu</button></section>
         <section className={panel}><h3 className="font-semibold">2. Chọn tệp và xem trước</h3>
