@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { compileCurve, plotCurve } from "../../utils/graphExpression";
 
 interface FunctionGrapherProps {
   initialExpression?: string;
@@ -19,35 +20,6 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
   const [yMin, setYMin] = useState(-6);
   const [yMax, setYMax] = useState(6);
 
-  // Safe expression evaluator for f(x)
-  const compileFunction = useCallback((expr: string): ((x: number) => number) | null => {
-    try {
-      // Normalize common math syntax to JS Math
-      const sanitized = expr
-        .replace(/\^/g, "**")
-        .replace(/sin\(/g, "Math.sin(")
-        .replace(/cos\(/g, "Math.cos(")
-        .replace(/tan\(/g, "Math.tan(")
-        .replace(/sqrt\(/g, "Math.sqrt(")
-        .replace(/abs\(/g, "Math.abs(")
-        .replace(/log\(/g, "Math.log10(")
-        .replace(/ln\(/g, "Math.log(")
-        .replace(/pi/gi, "Math.PI")
-        .replace(/e\b/g, "Math.E");
-
-      // Validate allowed characters (digits, operators, Math functions, x, whitespace, parentheses)
-      if (!/^[0-9xX+\-*/%.()Math\s,]+$/.test(sanitized)) {
-        throw new Error("Biểu thức chứa ký tự không hợp lệ");
-      }
-
-      const fn = new Function("x", `"use strict"; return (${sanitized.replace(/x/g, "x")});`);
-      // Test run with x = 1
-      fn(1);
-      return fn as (x: number) => number;
-    } catch {
-      return null;
-    }
-  }, []);
 
   // Draw Cartesian coordinate system and function curve
   const drawGraph = useCallback(() => {
@@ -145,43 +117,20 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
     }
 
     // 3. Plot Function Curve
-    const fn = compileFunction(expression);
-    if (!fn) {
-      setError("Cú pháp hàm số chưa hợp lệ (Ví dụ: x^2 - 3, 1/(x - 2), sin(x))");
-      return;
-    }
-    setError(null);
+    let fn: (x: number) => number;
+    try { fn = compileCurve(expression); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Biểu thức không hợp lệ.'); return; }
 
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#4f46e5"; // Indigo color
+    ctx.strokeStyle = "#4f46e5";
     ctx.beginPath();
-
-    let isDrawing = false;
-    const step = (xMax - xMin) / (width * 2);
-
-    for (let x = xMin; x <= xMax; x += step) {
-      try {
-        const y = fn(x);
-        if (isNaN(y) || !isFinite(y) || Math.abs(y) > 100) {
-          isDrawing = false;
-          continue;
-        }
-
-        const cx = toCanvasX(x);
-        const cy = toCanvasY(y);
-
-        if (!isDrawing) {
-          ctx.moveTo(cx, cy);
-          isDrawing = true;
-        } else {
-          ctx.lineTo(cx, cy);
-        }
-      } catch {
-        isDrawing = false;
-      }
-    }
+    const notice = plotCurve(fn, xMin, xMax, yMin, yMax, width * 2, (x0, y0, x1, y1) => {
+      ctx.moveTo(toCanvasX(x0), toCanvasY(y0));
+      ctx.lineTo(toCanvasX(x1), toCanvasY(y1));
+    });
     ctx.stroke();
-  }, [compileFunction, expression, xMax, xMin, yMax, yMin]);
+    setError(notice || null);
+  }, [expression, xMax, xMin, yMax, yMin]);
 
   useEffect(() => {
     drawGraph();
@@ -192,7 +141,8 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
     { label: "x² - 4", expr: "x^2 - 4" },
     { label: "sin(x)", expr: "sin(x)" },
     { label: "√x", expr: "sqrt(x)" },
-    { label: "2x + 1", expr: "2 * x + 1" },
+    { label: "2x + 1", expr: "2x + 1" },
+    { label: "Sóng trong biên căn", expr: "(x^2)^(1/6)+0.9*sqrt(4-x^2)*sin(40*x)" },
   ];
 
   return (
@@ -202,6 +152,8 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
         <div className="flex items-center gap-2">
           <span className="font-serif italic font-bold text-slate-700 text-sm">f(x) =</span>
           <input
+            aria-label="Biểu thức hàm số theo x"
+            maxLength={512}
             type="text"
             value={expression}
             onChange={(e) => setExpression(e.target.value)}
@@ -239,7 +191,7 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
           ))}
         </div>
 
-        {error && <p className="text-xs text-rose-600">{error}</p>}
+        {error && <p role="status" className="text-xs text-rose-600">{error}</p>}
       </div>
 
       {/* Canvas */}
@@ -259,10 +211,10 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
           <button
             type="button"
             onClick={() => {
-              setXMin((prev) => prev * 0.8);
-              setXMax((prev) => prev * 0.8);
-              setYMin((prev) => prev * 0.8);
-              setYMax((prev) => prev * 0.8);
+              setXMin((prev) => Math.min(prev * 0.8, -0.01));
+              setXMax((prev) => Math.max(prev * 0.8, 0.01));
+              setYMin((prev) => Math.min(prev * 0.8, -0.0075));
+              setYMax((prev) => Math.max(prev * 0.8, 0.0075));
             }}
             className="px-2 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100 font-bold"
             title="Phóng to"
@@ -272,10 +224,10 @@ export const FunctionGrapher: React.FC<FunctionGrapherProps> = ({
           <button
             type="button"
             onClick={() => {
-              setXMin((prev) => prev * 1.25);
-              setXMax((prev) => prev * 1.25);
-              setYMin((prev) => prev * 1.25);
-              setYMax((prev) => prev * 1.25);
+              setXMin((prev) => Math.max(prev * 1.25, -1024));
+              setXMax((prev) => Math.min(prev * 1.25, 1024));
+              setYMin((prev) => Math.max(prev * 1.25, -768));
+              setYMax((prev) => Math.min(prev * 1.25, 768));
             }}
             className="px-2 py-1 bg-white border border-slate-300 rounded hover:bg-slate-100 font-bold"
             title="Thu nhỏ"
