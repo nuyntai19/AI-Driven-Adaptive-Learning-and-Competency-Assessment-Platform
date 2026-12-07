@@ -321,8 +321,9 @@ public sealed class GetAttemptFeedbackUseCase : IGetAttemptFeedbackUseCase
                 Model = analysis.ModelName ?? "Gemini AI",
                 SolutionType = suppressUnsupportedReasoning && analysis.AiSolution != null ? "MODEL_ANSWER" : analysis.SolutionType,
                 AiSolution = analysis.AiSolution,
-                SuggestedScore = analysis.SuggestedScore,
-                SuggestedRubricGrade = RubricGrade.Deserialize(analysis.SuggestedRubricGradeJson),
+                SuggestedScore = AiProposalScorePolicy.Resolve(analysis, attempt.Question?.ReasoningRequired == true, hasReasoningEvidence),
+                SuggestedRubricGrade = attempt.Question?.ReasoningRequired == true && !hasReasoningEvidence
+                    ? null : RubricGrade.Deserialize(analysis.SuggestedRubricGradeJson),
                 UsesAlternativeMethod = hasReasoningAnalysis && analysis.UsesAlternativeMethod
             };
         }

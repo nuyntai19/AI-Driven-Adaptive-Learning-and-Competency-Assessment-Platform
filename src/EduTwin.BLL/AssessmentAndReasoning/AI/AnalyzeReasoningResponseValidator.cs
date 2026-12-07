@@ -59,7 +59,7 @@ public sealed class AnalyzeReasoningResponseValidator : IAnalyzeReasoningRespons
             throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.ProposalRange);
         if (response.SuggestedScore.HasValue)
         {
-            if (request.IsLearningPathAssessment && request.Question.ReasoningRequired &&
+            if (request.Question.ReasoningRequired &&
                 !ReasoningEvidencePolicy.HasEvidence(request) && response.SuggestedScore > 0)
                 throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.ReasoningConsistency);
             if (response.SuggestedScore < 0 || response.SuggestedScore > request.Question.MaxScore

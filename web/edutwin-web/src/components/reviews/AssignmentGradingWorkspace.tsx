@@ -1419,7 +1419,7 @@ export const AssignmentGradingWorkspace: React.FC<AssignmentGradingWorkspaceProp
 
                       {/* AI Feedback */}
                       {currentQuestion.suggestedScore != null && !currentQuestion.isFallback && <div className="rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 p-4 space-y-2">
-                        <p className="font-bold text-indigo-800 dark:text-indigo-200">AI đã chấm · Điểm đề xuất: {normalizeQuestionScore(currentQuestion.suggestedScore, currentQuestion.maxScore ?? 10).awardedScore} / 10</p>
+                        <p className="font-bold text-indigo-800 dark:text-indigo-200">Điểm AI tổng hợp (đề xuất): {normalizeQuestionScore(currentQuestion.suggestedScore, currentQuestion.maxScore ?? 10).awardedScore} / 10</p>
                         <p className="text-xs text-slate-600 dark:text-slate-300">Đây là điểm đề xuất, chưa phải điểm cuối cùng. Giáo viên xác nhận hoặc điều chỉnh trước khi chốt.</p>
                         {currentQuestion.usesAlternativeMethod && <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">Cách giải khác lời giải tham khảo: cần giáo viên thẩm định phương pháp; không tự trừ điểm.</p>}
                         {currentQuestion.suggestedRubricGrade && <RubricGradeView grade={currentQuestion.suggestedRubricGrade} />}

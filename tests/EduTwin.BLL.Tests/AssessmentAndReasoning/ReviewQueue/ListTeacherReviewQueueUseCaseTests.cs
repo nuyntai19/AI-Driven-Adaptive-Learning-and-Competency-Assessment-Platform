@@ -20,13 +20,16 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.ReviewQueue;
 
 public sealed class ListTeacherReviewQueueUseCaseTests
 {
-    [Fact]
-    public async Task ExecuteAsync_NonAnswerDoesNotExposeFabricatedAiReasoningOrOverwriteTeacherQuality()
+    [Theory]
+    [InlineData(false, 10)]
+    [InlineData(true, 0)]
+    public async Task ExecuteAsync_NonAnswerDoesNotExposeFabricatedAiReasoningOrOverwriteTeacherQuality(bool required, int expectedProposal)
     {
         var fixture = await CreateFixtureAsync(UserRole.Teacher);
         await using var context = fixture.Context;
         var attempt = await context.Attempts.SingleAsync(a => a.AttemptId == 1);
         attempt.ReasoningText = "khum";
+        (await context.Questions.SingleAsync(q => q.QuestionId == attempt.QuestionId)).ReasoningRequired = required;
         context.AttemptAttachments.Remove(await context.AttemptAttachments.SingleAsync());
         var analysis = await context.ReasoningAnalyses.SingleAsync(a => a.AnalysisId == 11);
         analysis.ReasoningQuality = 100;
@@ -41,7 +44,7 @@ public sealed class ListTeacherReviewQueueUseCaseTests
         Assert.Null(item.AnalysisConfidence);
         Assert.Null(item.OriginalReasoningQuality);
         Assert.Equal(75, item.ReasoningQuality);
-        Assert.Equal(10, item.SuggestedScore);
+        Assert.Equal((decimal)expectedProposal, item.SuggestedScore);
         Assert.Equal(EduTwin.BLL.AssessmentAndReasoning.ReasoningEvidencePolicy.MissingFeedback, item.AnalysisFeedback);
         Assert.Equal("RuleBased", item.FeedbackOrigin);
         Assert.Equal(100, analysis.ReasoningQuality);

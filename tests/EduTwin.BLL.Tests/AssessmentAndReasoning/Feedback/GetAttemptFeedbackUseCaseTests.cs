@@ -50,6 +50,30 @@ public sealed class GetAttemptFeedbackUseCaseTests : IDisposable
     public void Dispose() => _dbContext.Dispose();
 
     [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 10)]
+    public async Task RequiredButMissingWork_ProjectsAiZero_WithoutChangingCorrectAnswerOrHistoricalProposal(bool required, int expectedAiScore)
+    {
+        var now = DateTime.UtcNow;
+        AddActionQuestion(now);
+        _dbContext.Questions.Local.Single().ReasoningRequired = required;
+        _dbContext.Attempts.Add(new Attempt { CenterId = _centerId, AttemptId = 20, QuestionId = 10,
+            StudentId = _studentId, Status = AttemptStatus.NeedsTeacherReview, FinalAnswer = "2", ReasoningText = "không biết",
+            ReasoningLanguage = "vi", IsCorrect = true, AwardedScore = 10m, CreatedAt = now, UpdatedAt = now });
+        _dbContext.ReasoningAnalyses.Add(new ReasoningAnalysis { CenterId = _centerId, AnalysisId = 30, AttemptId = 20,
+            SchemaVersion = "1.0", IsFallback = false, FeedbackOrigin = "Gemini", SuggestedScore = 10,
+            Feedback = "Đáp án đúng.", MissingSteps = JsonDocument.Parse("[]"), RootCauseNodeIds = JsonDocument.Parse("[]"),
+            CreatedAt = now, UpdatedAt = now });
+        await _dbContext.SaveChangesAsync();
+        var result = await new GetAttemptFeedbackUseCase(_dbContext, _tenantContext, _guardMock.Object).ExecuteAsync(20, default);
+        Assert.True(result.IsSuccess);
+        Assert.Equal((decimal)expectedAiScore, result.Data!.Analysis!.SuggestedScore);
+        Assert.Equal(10m, result.Data.Grading.AwardedScore);
+        Assert.True(result.Data.Grading.IsCorrect);
+        Assert.Equal(10m, (await _dbContext.ReasoningAnalyses.SingleAsync()).SuggestedScore);
+    }
+
+    [Theory]
     [InlineData(true, "Some reasoning", false)]
     [InlineData(false, "", false)]
     [InlineData(false, "khum", false)]

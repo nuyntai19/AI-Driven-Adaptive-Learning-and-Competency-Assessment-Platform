@@ -75,6 +75,21 @@ async function main() {
       catch (error) { results.push({ name, status: 'FAIL', error: error.message }); console.error('FAIL ' + name + ': ' + error.message.split('\n')[0]); process.exitCode = 1; }
     };
 
+    if (process.argv.includes('--assignment-ai-only')) {
+      for (const [scenario, expected] of [['assignment-ai-required', '0'], ['assignment-ai-optional', '10']]) {
+        await open(scenario);
+        await check(scenario + ': answer grade and combined AI proposal remain distinct', async () => {
+          await wait('document.body.innerText.includes("Điểm AI tổng hợp (đề xuất)")', 'AI proposal');
+          const text = await evaluate('document.body.innerText');
+          assert.match(text, /Điểm: 10\s*\/\s*10/);
+          assert.ok(text.includes('Điểm AI tổng hợp (đề xuất): ' + expected + ' / 10'));
+          assert.ok(text.includes('không biết'));
+          await clean(); await capture(scenario);
+        });
+      }
+      fs.writeFileSync(path.join(output, 'assignment-ai-browser-results.json'), JSON.stringify({ kind: 'real-chrome-components-with-http-fixtures', liveApiVerified: false, results }, null, 2));
+      return;
+    }
     await open('reasoning-partial');
     await check('correct choices with six missing explanations show answer 5/10 and combined AI 0/10 in two cards', async () => {
       await wait('Boolean(document.querySelector(\'[aria-label="Điểm AI tổng hợp"]\'))', 'two score cards');

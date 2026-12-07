@@ -302,8 +302,9 @@ public sealed class ListTeacherReviewQueueUseCase : IListTeacherReviewQueueUseCa
                     evidence.Analysis.Feedback, evidence.Analysis.OverrideIsCorrect ?? evidence.Attempt.IsCorrect),
                 FeedbackOrigin = suppressUnsupportedReasoning ? "RuleBased" : evidence.Analysis.FeedbackOrigin,
                 AiSolution = evidence.Analysis.AiSolution,
-                SuggestedScore = evidence.Analysis.SuggestedScore,
-                SuggestedRubricGrade = RubricGrade.Deserialize(evidence.Analysis.SuggestedRubricGradeJson),
+                SuggestedScore = AiProposalScorePolicy.Resolve(evidence.Analysis, evidence.Attempt.Question.ReasoningRequired, hasReasoningEvidence),
+                SuggestedRubricGrade = evidence.Attempt.Question.ReasoningRequired && !hasReasoningEvidence
+                    ? null : RubricGrade.Deserialize(evidence.Analysis.SuggestedRubricGradeJson),
                 UsesAlternativeMethod = hasReasoningEvidence && evidence.Analysis.UsesAlternativeMethod,
                 AnswerAssessment = evidence.Analysis.AnswerAssessment,
                 AnalysisConfidence = hasReasoningEvidence ? evidence.Analysis.AnalysisConfidence : null,

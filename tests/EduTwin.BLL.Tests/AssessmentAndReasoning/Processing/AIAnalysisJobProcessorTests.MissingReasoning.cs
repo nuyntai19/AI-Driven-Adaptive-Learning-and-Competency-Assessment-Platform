@@ -29,7 +29,7 @@ public sealed partial class AIAnalysisJobProcessorTests
         var service = new RecordingAIService((_, _) => Task.FromResult(ValidResponse("vi") with {
             MethodDetected = null, ReasoningQuality = 0, ErrorType = ErrorType.None,
             ReasoningVerdict = "Uncertain", ReasoningIssues = [], MissingSteps = [], RootCauseNodeIds = [],
-            AnswerAssessment = "Correct", SuggestedScore = 1, UsesAlternativeMethod = false,
+            AnswerAssessment = "Correct", SuggestedScore = 0, UsesAlternativeMethod = false,
             Feedback = ReasoningEvidencePolicy.MissingFeedback }));
 
         var result = await CreateSut(context, tenant, UtcNow, service, durable: true).ExecuteAsync(1, "worker-current", default);
@@ -38,6 +38,7 @@ public sealed partial class AIAnalysisJobProcessorTests
         Assert.Equal(1m, saved.Attempt.AwardedScore);
         Assert.True(saved.Attempt.IsCorrect);
         Assert.Null(Assert.Single(saved.Analyses).ReasoningQuality);
+        Assert.Equal(0m, Assert.Single(saved.Analyses).SuggestedScore);
         var evidence = Assert.Single(saved.Evidence);
         Assert.Equal(0, evidence.ReasoningWeight);
         Assert.True(evidence.RequiresTeacherReview);

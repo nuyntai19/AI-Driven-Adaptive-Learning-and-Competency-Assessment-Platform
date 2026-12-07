@@ -21,6 +21,17 @@ public sealed class GeminiPromptBuilderTests
         Assert.Contains("suggestedScore MUST be 0", prompt);
         Assert.Contains("never changes the separate deterministic answer verdict", prompt);
     }
+
+    [Fact]
+    public void AssignmentRequiringWork_UsesCombinedGradingWithoutLearningPathFlag()
+    {
+        var original = CreateRequest();
+        var request = original with { Question = original.Question with { ReasoningRequired = true } };
+        var prompt = new GeminiPromptBuilder().Build(request);
+        Assert.Contains("suggestedScore MUST be 0", prompt);
+        Assert.Contains("also applies to assignments and free practice", prompt);
+        Assert.Contains("never changes the separate deterministic answer verdict", prompt);
+    }
     [Fact]
     public void Build_QuestionImageWithoutVisualRubric_DoesNotInviteInventedStudentEvidenceOrEquationOnlySolutions()
     {

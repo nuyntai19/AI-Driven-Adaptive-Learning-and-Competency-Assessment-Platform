@@ -1,5 +1,6 @@
 import { AssignmentGradingWorkspace } from "../../src/components/reviews/AssignmentGradingWorkspace";
 import { StudentFocusStudio } from "../../src/components/student/StudentFocusStudio";
+import { AttemptFeedbackHierarchy } from "../../src/components/student/AttemptFeedbackHierarchy";
 import { NotificationsPage } from "../../src/pages/NotificationsPage";
 import "../../src/styles/student-theme.css";
 // Real production components, deterministic HTTP fixtures; this is not live API/MySQL E2E.
@@ -226,6 +227,15 @@ httpClient.defaults.adapter = async config => {
 };
 const query = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 const component = scenario.startsWith('goal') ? <GoalAndProposalModal isOpen subjectId="subject" subjectName="Toán" skills={skills} entryMode="Start" onClose={() => { record.closed = true; }} onAccepted={() => { record.accepted = true; }} />
+  : scenario.startsWith('assignment-ai-') ? <AttemptFeedbackHierarchy questionType="MultipleChoice" assignmentQuestionCount={2} onRefreshFeedback={async () => {}} feedbackData={{
+    attemptId: '601', questionId: '31002', status: 'NeedsTeacherReview',
+    grading: { isCorrect: true, awardedScore: 10, maxScore: 10, source: 'Deterministic' },
+    studentSubmission: { finalAnswer: 'A', reasoningText: 'không biết', confidence: null, timeSpentSeconds: 30, answerChanges: 0 },
+    analysis: { analysisId: 'analysis', schemaVersion: '1', missingSteps: [], rootCauseNodes: [],
+      feedback: 'Chưa có nội dung lập luận để đánh giá chất lượng tư duy.', isFallback: false, needsTeacherReview: true,
+      hasTeacherOverride: false, feedbackOrigin: 'RuleBased', isRawAI: false,
+      suggestedScore: scenario === 'assignment-ai-required' ? 0 : 10 },
+  }} />
   : scenario === 'student-assignments' ? <StudentAssignmentsPage />
   : scenario === 'teacher-students' || scenario === 'teacher-reports' ? <TeacherThemeScope className="p-4"><TeacherStudentManagementView reports={scenario === 'teacher-reports'} /></TeacherThemeScope>
   : scenario === "teacher-grading" ? <TeacherThemeScope className="p-4"><AssignmentGradingWorkspace actor="Teacher" /></TeacherThemeScope>

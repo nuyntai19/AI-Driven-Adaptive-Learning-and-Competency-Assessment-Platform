@@ -342,7 +342,7 @@ export function AttemptFeedbackHierarchy({
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              {presentation.isAI ? "AI phân tích lập luận" : "Phân tích lập luận & Nhận xét"}
+              Điểm AI tổng hợp & Nhận xét
             </h3>
           </div>
           {hasReasoningAnalysis && analysis?.qualityBand && (
@@ -379,7 +379,8 @@ export function AttemptFeedbackHierarchy({
         {analysis && (
           <div className="space-y-4">
             {!analysis.isFallback && analysis.suggestedScore != null && <section className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 p-3.5 space-y-1.5">
-              <p className="font-bold text-indigo-900 dark:text-indigo-200">AI đã chấm · Điểm đề xuất: {normalizeQuestionScore(analysis.suggestedScore, grading.maxScore).awardedScore} / 10</p>
+              <p className="font-bold text-indigo-900 dark:text-indigo-200">Điểm AI tổng hợp (đề xuất): {normalizeQuestionScore(analysis.suggestedScore, grading.maxScore).awardedScore} / 10</p>
+              <p className="text-sm text-slate-600 dark:text-slate-300">Xét cả đáp án và cách trình bày. Với câu bắt buộc giải thích, chỉ ghi “không biết” hoặc không có bài giải được 0 điểm AI.</p>
               <p className="text-sm text-slate-600 dark:text-slate-300">{teacherFinalEvaluation?.isApprovedAsIs || teacherFinalEvaluation?.hasTeacherOverride
                 ? "Giáo viên đã đánh giá câu này. Điểm đề xuất AI được giữ để đối chiếu; xem kết quả giáo viên bên dưới. Chất lượng lập luận /100 là chỉ số riêng."
                 : "Giáo viên sẽ duyệt hoặc điều chỉnh trước khi chốt điểm cuối cùng. Chất lượng lập luận /100 là chỉ số riêng."}</p>
