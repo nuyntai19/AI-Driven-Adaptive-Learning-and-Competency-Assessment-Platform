@@ -151,6 +151,7 @@ public sealed class AIAnalysisJobBackgroundService : BackgroundService
                                 Interlocked.Increment(ref fallbackCompleted);
                                 break;
                             case AIAnalysisJobProcessingOutcome.AlreadyTerminal:
+                            case AIAnalysisJobProcessingOutcome.FailedTerminal:
                                 Interlocked.Increment(ref alreadyTerminal);
                                 break;
                             case AIAnalysisJobProcessingOutcome.NotFound:
@@ -171,6 +172,7 @@ public sealed class AIAnalysisJobBackgroundService : BackgroundService
                         {
                             AIAnalysisJobProcessingOutcome.RetryScheduled => "AI_PROCESSING_DEFERRED",
                             AIAnalysisJobProcessingOutcome.FallbackCompleted => "AI_ANALYSIS_ATTEMPT_FAILED",
+                            AIAnalysisJobProcessingOutcome.FailedTerminal => "AI_ANALYSIS_TERMINAL_FAILURE",
                             _ => null
                         };
                         _logger.LogDebug(

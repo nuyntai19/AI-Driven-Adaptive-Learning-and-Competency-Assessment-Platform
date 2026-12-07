@@ -99,7 +99,8 @@ public sealed class GeminiPromptBuilder
     private static string AppendNoReasoningItems(string prompt, IReadOnlyList<ReasoningBatchItem> items)
     {
         var itemIds = items.Where(i => !ReasoningEvidencePolicy.HasEvidence(i.Request)).Select(i => i.ItemId).ToArray();
-        return itemIds.Length == 0 ? prompt : prompt + "\nSERVER_NO_REASONING: " + JsonSerializer.Serialize(itemIds, SerializerOptions);
+        return itemIds.Length == 0 ? prompt : prompt + "\nSERVER_NO_REASONING: " + JsonSerializer.Serialize(itemIds, SerializerOptions)
+            + "\nFor these items, an incorrect final answer is NOT an invalid reasoning claim. Return reasoningVerdict Uncertain, reasoningQuality 0, methodDetected null, usesAlternativeMethod false and reasoningIssues [], even when answerAssessment is Incorrect. Explain the answer error in Vietnamese feedback and score the answer/rubric separately; do not invent student work or a reasoning defect from the final answer alone.";
     }
 
     private static string AppendVerifiedEvidence(string prompt, IReadOnlyList<ReasoningBatchItem> items)

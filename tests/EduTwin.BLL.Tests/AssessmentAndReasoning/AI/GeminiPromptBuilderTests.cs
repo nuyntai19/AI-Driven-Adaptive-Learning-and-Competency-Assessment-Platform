@@ -9,6 +9,19 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 public sealed class GeminiPromptBuilderTests
 {
     [Fact]
+    public void AnswerOnlyWrongResponse_DoesNotBecomeAnInventedReasoningDefect()
+    {
+        var original = CreateRequest();
+        var request = original with { StudentSubmission = original.StudentSubmission with {
+            FinalAnswer = "studied", ReasoningText = "studied", PreliminaryIsCorrect = false } };
+        var prompt = new GeminiPromptBuilder().Build(request);
+        Assert.Contains("SERVER_NO_REASONING", prompt);
+        Assert.Contains("even when answerAssessment is Incorrect", prompt);
+        Assert.Contains("reasoningVerdict Uncertain", prompt);
+        Assert.Contains("score the answer/rubric separately", prompt);
+    }
+
+    [Fact]
     public void LearningPathCombinedGrading_ReceivesRequiredWorkFlagAndSeparateAnswerVerdictRule()
     {
         var original = CreateRequest();

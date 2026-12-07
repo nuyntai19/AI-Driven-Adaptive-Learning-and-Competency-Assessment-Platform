@@ -15,6 +15,7 @@ public sealed class AIAnalysisJobBackgroundServiceTests
     [InlineData(AIAnalysisJobProcessingOutcome.RetryScheduled, 0, 1, 0, 0, 0, 0)]
     [InlineData(AIAnalysisJobProcessingOutcome.FallbackCompleted, 0, 0, 1, 0, 0, 0)]
     [InlineData(AIAnalysisJobProcessingOutcome.AlreadyTerminal, 0, 0, 0, 1, 0, 0)]
+    [InlineData(AIAnalysisJobProcessingOutcome.FailedTerminal, 0, 0, 0, 1, 0, 0)]
     [InlineData(AIAnalysisJobProcessingOutcome.NotFound, 0, 0, 0, 0, 1, 0)]
     [InlineData(AIAnalysisJobProcessingOutcome.NotEligible, 0, 0, 0, 0, 1, 0)]
     [InlineData(AIAnalysisJobProcessingOutcome.LostRace, 0, 0, 0, 0, 0, 1)]
@@ -54,6 +55,7 @@ public sealed class AIAnalysisJobBackgroundServiceTests
             {
                 AIAnalysisJobProcessingOutcome.RetryScheduled => "AI_PROCESSING_DEFERRED",
                 AIAnalysisJobProcessingOutcome.FallbackCompleted => "AI_ANALYSIS_ATTEMPT_FAILED",
+                AIAnalysisJobProcessingOutcome.FailedTerminal => "AI_ANALYSIS_TERMINAL_FAILURE",
                 _ => null
             },
             processingLog.State["ErrorCode"]);

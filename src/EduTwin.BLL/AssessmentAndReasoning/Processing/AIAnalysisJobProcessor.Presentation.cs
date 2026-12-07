@@ -52,7 +52,9 @@ public sealed partial class AIAnalysisJobProcessor
             var cached = _checkpointStore == null ? null : await _checkpointStore.ReadAsync(attempt.CenterId, attempt.AttemptId, fingerprint, ct);
             checkpointHit = cached != null;
             using var usage = Platform.Operations.AiUsageCenter.Begin(attempt.CenterId);
-            response = cached ?? await _aiService.AnalyzeReasoningAsync(request, ct);
+            var providerRequest = AIResponseRepairPolicy.Resolve(initialJob.RetryCount, initialJob.LastErrorCode, initialJob.LastErrorMessage) is { } rule
+                ? request with { ResponseRepairRule = rule } : request;
+            response = cached ?? await _aiService.AnalyzeReasoningAsync(providerRequest, ct);
             new AnalyzeReasoningResponseValidator().Validate(request, response);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -64,7 +66,7 @@ public sealed partial class AIAnalysisJobProcessor
         catch (Exception error)
         {
             _logger.LogWarning("Presentation analysis failed for attempt {AttemptId}; exception type {Type}.", attempt.AttemptId, error.GetType().Name);
-            return await PresentationFailureAsync(initialJob, attempt, worker, ct);
+            return await PresentationFailureAsync(initialJob, attempt, worker, ct, validation: error as AIAnalysisValidationException);
         }
         // Provider results survive a database retry without repeating a successful AI call.
         if (_checkpointStore != null && !checkpointHit && !await _checkpointStore.SaveAsync(initialJob, worker, fingerprint, response,
@@ -105,7 +107,7 @@ public sealed partial class AIAnalysisJobProcessor
     }
 
     private async Task<AIAnalysisJobProcessingResult> PresentationFailureAsync(AIAnalysisJob initialJob, Attempt attempt, string worker, CancellationToken ct,
-        AIAnalysisDeferredException? deferred = null)
+        AIAnalysisDeferredException? deferred = null, AIAnalysisValidationException? validation = null)
     {
         var job = await _dbContext.AIAnalysisJobs.SingleAsync(j => j.CenterId == attempt.CenterId && j.AnalysisJobId == initialJob.AnalysisJobId, ct);
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -117,7 +119,9 @@ public sealed partial class AIAnalysisJobProcessor
             await _dbContext.SaveChangesAsync(ct);
             return Result(job.AnalysisJobId, attempt.AttemptId, AIAnalysisJobProcessingOutcome.RetryScheduled);
         }
-        var retry = _stateMachine.Retry(job, now, now.AddSeconds(30), "PRESENTATION_AI_UNAVAILABLE", "Chưa chấm được phần trình bày.");
+        var retry = _stateMachine.Retry(job, now, now.AddSeconds(30),
+            validation?.ErrorCode ?? "PRESENTATION_AI_UNAVAILABLE",
+            validation is null ? "Chưa chấm được phần trình bày." : $"Repair:{validation.ValidationRule}");
         if (retry == AIAnalysisJobTransitionResult.RetryExhausted)
             _stateMachine.FailTerminal(job, now, "PRESENTATION_AI_UNAVAILABLE", "Không lấy được điểm trình bày sau khi thử lại.");
         await _dbContext.SaveChangesAsync(ct);

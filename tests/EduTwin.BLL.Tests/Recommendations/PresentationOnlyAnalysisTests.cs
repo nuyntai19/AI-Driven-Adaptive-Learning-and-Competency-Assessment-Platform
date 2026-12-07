@@ -15,6 +15,47 @@ namespace EduTwin.BLL.Tests.Recommendations;
 
 public class PresentationOnlyAnalysisTests
 {
+    [Fact]
+    public async Task AnswerOnlyValidationFailure_RetriesWithRepair_WithoutInventingWorkOrChangingAnswerPoints()
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await SubmitCheck(f);
+        foreach (var q in await f.Db.Questions.ToListAsync()) q.ReasoningRequired = false;
+        foreach (var a in await f.Db.Attempts.ToListAsync())
+        { a.ReasoningText = a.FinalAnswer; a.IsCorrect = false; a.AwardedScore = 0m; }
+        await f.Db.SaveChangesAsync();
+        await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        var job = await f.Db.AIAnalysisJobs.FirstAsync(j => j.CorrelationId.StartsWith(PresentationOnlyAnalysis.Prefix));
+        var requests = new List<AnalyzeReasoningRequest>();
+        var ai = new Mock<IAIService>();
+        ai.Setup(s => s.AnalyzeReasoningAsync(It.IsAny<AnalyzeReasoningRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AnalyzeReasoningRequest request, CancellationToken _) => {
+                requests.Add(request);
+                return new AnalyzeReasoningResponse { SchemaVersion = AIAnalysisContract.SchemaVersion, Language = "vi",
+                    AnswerAssessment = "Incorrect", SuggestedScore = 0, Confidence = 90, ErrorType = ErrorType.None,
+                    ReasoningVerdict = request.ResponseRepairRule.HasValue ? "Uncertain" : "Invalid",
+                    ReasoningQuality = 0, MissingSteps = [], RootCauseNodeIds = [], ReasoningIssues = [],
+                    Feedback = "Đáp án chưa đúng. Câu này không yêu cầu giải thích; chưa có lập luận để đánh giá." };
+            });
+        Claim(job); await f.Db.SaveChangesAsync();
+        Assert.Equal(AIAnalysisJobProcessingOutcome.RetryScheduled,
+            (await Worker(f, ai.Object).ExecuteAsync(job.AnalysisJobId, "presentation-test", default)).Outcome);
+        Assert.Equal("AI_RESPONSE_SEMANTIC_INVALID", job.LastErrorCode);
+        Assert.Equal("Repair:ReasoningConsistency", job.LastErrorMessage);
+        Assert.Empty(await f.Db.ReasoningAnalyses.ToListAsync());
+        job.AvailableAt = DateTime.UtcNow.AddSeconds(-1);
+        Claim(job); await f.Db.SaveChangesAsync();
+        Assert.Equal(AIAnalysisJobProcessingOutcome.Completed,
+            (await Worker(f, ai.Object).ExecuteAsync(job.AnalysisJobId, "presentation-test", default)).Outcome);
+        Assert.Null(requests[0].ResponseRepairRule);
+        Assert.Equal(AIResponseValidationRule.ReasoningConsistency, requests[1].ResponseRepairRule);
+        Assert.All(requests, r => Assert.False(ReasoningEvidencePolicy.HasEvidence(r)));
+        var analysis = Assert.Single(await f.Db.ReasoningAnalyses.ToListAsync());
+        Assert.Equal(0m, analysis.SuggestedScore);
+        Assert.Null(analysis.MethodDetected);
+        Assert.All(await f.Db.Attempts.ToListAsync(), a => { Assert.False(a.IsCorrect); Assert.Equal(0m, a.AwardedScore); Assert.Equal(AttemptStatus.Completed, a.Status); });
+    }
+
     [Theory]
     [InlineData("IndependentCheck")]
     [InlineData("Practice")]
