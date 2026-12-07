@@ -8,6 +8,41 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 
 public sealed class StrictAIAnalysisResponseParserTests
 {
+    [Theory]
+    [InlineData(0, null, 0, true)]
+    [InlineData(40, null, 0, false)]
+    [InlineData(0, "Có phương pháp giải", 0, false)]
+    [InlineData(0, null, 5, false)]
+    public void ZeroCreditOffTopicAnswer_CanRetainConservativeUncertainty_WithoutRelaxingActualWork(int quality, string? method, int score, bool accepted)
+    {
+        var original = CreateRequest();
+        var request = original with {
+            Question = original.Question with { QuestionType = QuestionType.Essay, ReasoningRequired = true },
+            StudentSubmission = original.StudentSubmission with { FinalAnswer = "sơn đẹp trai", ReasoningText = "sơn đẹp trai" } };
+        var json = JsonNode.Parse(ValidResponseJson)!.AsObject();
+        json["methodDetected"] = method; json["reasoningQuality"] = quality;
+        json["answerAssessment"] = "Incorrect"; json["reasoningVerdict"] = "Invalid";
+        json["suggestedScore"] = score; json["suggestedRubricScores"] = new JsonArray();
+        json["usesAlternativeMethod"] = false; json["missingSteps"] = new JsonArray();
+        json["rootCauseNodeIds"] = new JsonArray(); json["errorType"] = "None";
+        json["feedback"] = "Bài làm không liên quan đến yêu cầu khảo sát hàm số, chưa có phương pháp để đánh giá.";
+        json["reasoningIssues"] = JsonNode.Parse("""[{"verdict":"Uncertain","studentClaim":"sơn đẹp trai","explanation":"Nội dung không liên quan đến bài toán, chưa có lập luận để đánh giá."}]""");
+        if (!accepted)
+        {
+            Assert.Throws<AIAnalysisValidationException>(() => CreateParser().ParseAndValidate(json.ToJsonString(), request));
+            return;
+        }
+        var response = CreateParser().ParseAndValidate(json.ToJsonString(), request);
+        Assert.Equal("Uncertain", response.ReasoningVerdict);
+        Assert.Equal("Incorrect", response.AnswerAssessment);
+        Assert.Equal(0m, response.SuggestedScore);
+        Assert.Null(response.MethodDetected);
+        Assert.Contains("không liên quan", response.Feedback);
+        json["reasoningIssues"] = JsonNode.Parse("""[{"verdict":"Invalid","studentClaim":"Đỉnh nằm tại x=4","explanation":"Hoành độ đỉnh tính theo công thức phải là x=2."}]""");
+        json["errorType"] = "Knowledge";
+        Assert.Equal("Invalid", CreateParser().ParseAndValidate(json.ToJsonString(), request).ReasoningVerdict);
+    }
+
     [Fact]
     public void ParseAndValidate_AdvisoryAssessments_AreTypedAndOptionalOnlyAsPair()
     {
