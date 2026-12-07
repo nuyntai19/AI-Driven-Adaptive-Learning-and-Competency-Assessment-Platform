@@ -404,7 +404,9 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
   const [attachmentError, setAttachmentError] = useState("");
   const attachmentSequence = useRef(0);
   const [errorStep, setErrorStep] = useState(text(restored.selectedErrorStep));
-  const [revision, setRevision] = useState(a.draftRevision);
+  const draftRevision = useRef(a.draftRevision);
+  const draftSaveQueue = useRef(Promise.resolve());
+  const conflictingSave = useRef<Awaited<ReturnType<typeof saveActivityDraft>> | null>(null);
   const [lastSaved, setLastSaved] = useState(a.draftPayload ?? "");
   const [notice, setNotice] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -426,9 +428,22 @@ function Activity({ activity: a, subjectId, onSubmitted, paused, activeTool, onA
     .map(e => ({ question: text(e.question), steps: Array.isArray(e.steps) ? (e.steps as unknown[]).map(text).filter(Boolean) : [], answer: text(e.answer) }))
     .filter(e => e.question) : [];
   const currentDraft = JSON.stringify({ readyToSubmit: answered(a), clientSubmissionId: text(restored.clientSubmissionId) || submissionId, timeSpentSeconds: initialSeconds, finalAnswer: answer, reasoningText: reasoning, drawingUploadToken: drawingUploadToken || undefined, selectedErrorStep: errorStep, ...(onDeferred && deferred(a) ? { deferred: true } : {}) });
-  const save = useMutation({ mutationFn: (draft: string) => saveActivityDraft(a.activityRunId, { expectedRevision: revision, draftPayload: JSON.stringify({ ...JSON.parse(draft), timeSpentSeconds: initialSeconds + elapsedSeconds() }) }),
-    onSuccess: (res, draft) => { if (res.hasConflict) { setConflict(true); setNotice("Bản nháp đã thay đổi ở thiết bị khác. Giữ nội dung hiện tại và mở lại nhiệm vụ để xem bản đã lưu; không tự ghi đè."); }
-      else { onDraftSaved?.(JSON.stringify({ ...JSON.parse(draft), timeSpentSeconds: initialSeconds + elapsedSeconds() }), res.draftRevision); setRevision(res.draftRevision); setLastSaved(draft); setNotice("Đã lưu bản nháp trên server."); } },
+  const save = useMutation({ mutationFn: (draft: string) => {
+    // Autosave, pause and navigation can all flush in the same render. Serialize them
+    // and read the last acknowledged revision when sending, not from a stale render.
+    const saving = draftSaveQueue.current.then(async () => {
+      if (conflictingSave.current) return conflictingSave.current;
+      const res = await saveActivityDraft(a.activityRunId, { expectedRevision: draftRevision.current,
+        draftPayload: JSON.stringify({ ...JSON.parse(draft), timeSpentSeconds: initialSeconds + elapsedSeconds() }) });
+      if (res.hasConflict) conflictingSave.current = res;
+      else draftRevision.current = res.draftRevision;
+      return res;
+    });
+    draftSaveQueue.current = saving.then(() => undefined, () => undefined);
+    return saving;
+  },
+    onSuccess: (res, draft) => { if (res.hasConflict) { setConflict(true); setNotice("Phiên bản bản nháp chưa đồng bộ với máy chủ. Giữ nội dung hiện tại và tải lại bài để xem bản đã lưu; không tự ghi đè."); }
+      else { onDraftSaved?.(JSON.stringify({ ...JSON.parse(draft), timeSpentSeconds: initialSeconds + elapsedSeconds() }), res.draftRevision); setLastSaved(draft); setNotice("Đã lưu bản nháp trên server."); } },
     onError: e => setNotice(`Chưa đồng bộ bản nháp: ${e.message}. Nội dung vẫn ở màn hình; hãy lưu lại trước khi đóng.`) });
   const submit = useMutation({ mutationFn: async (skipped: boolean) => {
     if (drawingUploadToken && !skipped && currentDraft !== lastSaved) {

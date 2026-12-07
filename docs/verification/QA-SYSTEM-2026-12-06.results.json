@@ -1321,5 +1321,64 @@
     "capturedAt": "2026-12-07T11:36:51.6261748+07:00",
     "freshBuild": true,
     "isolatedFreshMySqlPerSuite": true
+  },
+  "browserRegression": {
+    "capturedAt": "2026-12-07T05:09:52.179Z",
+    "browser": "Chrome 158 (headless)",
+    "runner": "Cypress 16.2.1",
+    "apiImage": "sha256:6288b4bc0fba2308e3aa6e66c66a181aeeea637d409987440eadcb47dfd91f16",
+    "webImage": "sha256:03ecd9fa30f87c0dc86561ebffbbd4ec5ad768d83de35933d0ff60bb9b4d8d01",
+    "summary": {
+      "totalTests": 3,
+      "totalPassed": 3,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\10-graph-image-browser-regression.cy.js",
+          "tests": [
+            {
+              "title": "Graph and question-image regression through real browser forms / copies a published graph through the UI and rejects a prerequisite cycle without saving it",
+              "state": "passed"
+            },
+            {
+              "title": "Graph and question-image regression through real browser forms / shows a real concurrent-save conflict, preserves the winner, then publishes a fork without changing the old topology",
+              "state": "passed"
+            },
+            {
+              "title": "Graph and question-image regression through real browser forms / uploads an image-only question in the teacher editor, persists after reload and displays it to the assigned student only",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    "initialTestCorrections": [
+      "Observe PATCH instead of PUT for question update",
+      "Confirm the timed assignment start screen before looking for the question image"
+    ],
+    "screenshots": [
+      "browser-graph-cycle-blocked.png",
+      "browser-graph-concurrent-save.png",
+      "browser-published-graph-history.png",
+      "browser-student-image-question.png"
+    ],
+    "primaryContainersRedeployed": false,
+    "teardownVerified": true,
+    "primaryHealthAfterTeardown": [
+      {
+        "status": 200,
+        "url": "http://localhost:3000/"
+      },
+      {
+        "status": 200,
+        "url": "http://localhost:5000/api/v1/health/ready"
+      },
+      {
+        "status": 200,
+        "url": "http://localhost:3000/api/v1/health/ready"
+      }
+    ]
   }
 }

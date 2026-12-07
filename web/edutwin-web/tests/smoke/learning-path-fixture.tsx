@@ -40,7 +40,7 @@ const mission: any = { missionId: 'mission', milestoneOrder: 1, milestoneTitle: 
 const activity: any = { activityRunId: 1, sessionRunId: 1, activityOrder: 1, activityType: 'IndependentCheck', status: 'InProgress', stage: 'Tự kiểm tra',
   draftRevision: 1, assistanceRequestedCount: 0, startedAt: new Date().toISOString(), question: { question: {
     questionId: '10000', questionText: 'Câu kiểm thử không chấm được: có thể bỏ qua.', questionType: 'ShortAnswer', options: [], hasImage: false, reasoningRequired: false } } };
-const placement = scenario === 'placement';
+const placement = scenario.startsWith('placement');
 const activities = placement ? [
   activity,
   { ...structuredClone(activity), activityRunId: 2, activityOrder: 2 },
@@ -135,7 +135,7 @@ httpClient.defaults.adapter = async config => {
     data = envelope(notice);
   }
   else if (url === '/students/me/question-bookmarks') data = [];
-  else if (url === '/subjects') data = envelope([{ subjectId: 'subject', subjectName: 'Toán', isActive: true }]);
+  else if (url === '/subjects') data = envelope([{ subjectId: 'subject', subjectName: 'Toán', ...(scenario === 'placement-draft-race' ? { subjectCode: 'EN' } : {}), isActive: true }]);
   else if (url === '/classes') data = envelope([cls]);
   else if (url === '/classes/class') data = envelope(cls);
   else if (url === '/classes/class/history' || url === '/teacher-student-notes/my-notes') data = envelope([]);
@@ -186,8 +186,20 @@ httpClient.defaults.adapter = async config => {
   else if (url.endsWith('/start')) data = run;
   else if (url.endsWith('/draft')) {
     const target = activities.find(a => a.activityRunId === Number(url.split('/').slice(-2)[0]));
-    Object.assign(target, { draftPayload: body.draftPayload, draftRevision: target.draftRevision + 1 });
-    data = { draftRevision: target.draftRevision, hasConflict: false };
+    if (scenario === 'placement-draft-race') {
+      record.activeDraftSaves = (record.activeDraftSaves ?? 0) + 1;
+      record.maxConcurrentDraftSaves = Math.max(record.maxConcurrentDraftSaves ?? 0, record.activeDraftSaves);
+      await new Promise(resolve => setTimeout(resolve, 650));
+      if (record.externalEdit) { target.draftRevision++; target.draftPayload = JSON.stringify({ finalAnswer: 'external answer' }); record.externalEdit = false; }
+      const hasConflict = body.expectedRevision !== target.draftRevision;
+      if (!hasConflict) Object.assign(target, { draftPayload: body.draftPayload, draftRevision: target.draftRevision + 1 });
+      data = { draftRevision: target.draftRevision, hasConflict };
+      record.draftResults = [...(record.draftResults ?? []), { activityRunId: target.activityRunId, ...data }];
+      record.activeDraftSaves--;
+    } else {
+      Object.assign(target, { draftPayload: body.draftPayload, draftRevision: target.draftRevision + 1 });
+      data = { draftRevision: target.draftRevision, hasConflict: false };
+    }
   }
   else if (url.endsWith('/submissions')) {
     const target = activities.find(a => a.activityRunId === Number(url.split('/').slice(-2)[0]));

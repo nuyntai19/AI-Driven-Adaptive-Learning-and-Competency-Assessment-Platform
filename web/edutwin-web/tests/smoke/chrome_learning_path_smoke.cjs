@@ -75,6 +75,38 @@ async function main() {
       catch (error) { results.push({ name, status: 'FAIL', error: error.message }); console.error('FAIL ' + name + ': ' + error.message.split('\n')[0]); process.exitCode = 1; }
     };
 
+    await open('placement-draft-race');
+    await check('one tab serializes autosave and pause, then advances without a false draft conflict', async () => {
+      await wait('Boolean(document.querySelector("textarea"))', 'language answer box');
+      await evaluate(`(() => { const e=document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'collecting'); e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+      await wait('window.__verification.activeDraftSaves === 1', 'autosave in flight');
+      await click(button('Tạm dừng'));
+      await wait('(window.__verification.draftResults?.length ?? 0) >= 2 && window.__verification.activeDraftSaves === 0', 'both saves settle');
+      const state = await evaluate('window.__verification');
+      assert.equal(state.maxConcurrentDraftSaves, 1, 'the same tab must not send overlapping saves');
+      assert.ok(state.draftResults.every(r => !r.hasConflict), 'no stale-revision conflict');
+      await click(button('Tiếp tục học'));
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'collecting');
+      await click(button('Lưu đáp án và tiếp tục'));
+      await wait(`document.querySelector('[aria-current="step"]')?.textContent === '2'`, 'advance to question two');
+      assert.ok(!(await evaluate('document.body.innerText')).includes('thiết bị khác'));
+      await clean(); await capture('single-tab-draft-save');
+    });
+    await open('placement-draft-race');
+    await check('a genuine server revision conflict preserves the local answer and blocks overwriting', async () => {
+      await wait('Boolean(document.querySelector("textarea"))', 'language answer box');
+      await evaluate(`(() => { window.__verification.externalEdit=true; const e=document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'my local answer'); e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+      await wait('window.__verification.draftResults?.some(r => r.hasConflict)', 'external revision conflict');
+      assert.equal(await evaluate('document.querySelector("textarea").value'), 'my local answer');
+      assert.equal(await evaluate(button('Lưu đáp án và tiếp tục') + '.disabled'), true);
+      await sleep(1600);
+      assert.equal(await evaluate('window.__verification.requests.filter(r=>r.url.endsWith("/draft")).length'), 1, 'do not retry with a newer revision and overwrite the other draft');
+      await clean();
+    });
+    if (process.argv.includes('--draft-only')) {
+      fs.writeFileSync(path.join(output, 'draft-browser-results.json'), JSON.stringify({ kind: 'real-chrome-components-with-http-fixtures', liveApiVerified: false, results }, null, 2));
+      return;
+    }
     await open('placement');
     await check('placement keeps deferred questions editable and submits only after explicit confirmation', async () => {
       await wait('document.body.innerText.includes("Để làm sau")', 'placement question');
