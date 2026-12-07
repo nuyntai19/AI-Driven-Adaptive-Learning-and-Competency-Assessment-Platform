@@ -162,6 +162,17 @@ public class V4SessionEvaluationResultDto
     public DateTime EvaluatedAt { get; set; }
     /// <summary>Practice/review answer accuracy. Non-answers and skips count in the denominator; unresolved grades leave the percentage unavailable.</summary>
     public decimal? PracticeAccuracy { get; set; }
+    /// <summary>Whole-set answer score out of 10. Every issued exercise is in the denominator; wrong, skipped and explicit non-answers earn zero. Null while an actual answer is unresolved.</summary>
+    public decimal? OverallScore { get; set; }
+    public uint TotalQuestions { get; set; }
+    public uint CorrectQuestions { get; set; }
+    public uint UnresolvedQuestions { get; set; }
+    /// <summary>AI's combined answer/work proposal over every exercise's native maximum, normalized to 10. Required-but-missing reasoning is zero; genuinely unavailable proposals leave the total null.</summary>
+    public decimal? AiOverallScore { get; set; }
+    public uint AiScoredQuestions { get; set; }
+    public uint AiUnresolvedQuestions { get; set; }
+    public uint AiMissingRequiredReasoning { get; set; }
+    public bool AiGradingInProgress { get; set; }
     /// <summary>Passed, but some evidence still waits for a teacher.</summary>
     public bool IsProvisional { get; set; }
     public string? NextStep { get; set; }

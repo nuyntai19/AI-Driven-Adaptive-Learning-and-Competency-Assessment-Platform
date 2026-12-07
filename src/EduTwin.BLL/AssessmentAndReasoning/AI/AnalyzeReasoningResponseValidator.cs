@@ -55,8 +55,13 @@ public sealed class AnalyzeReasoningResponseValidator : IAnalyzeReasoningRespons
             throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.Verdict);
         ValidateReasoningConsistency(request, response);
         ValidateRootCauseNodeIds(response.RootCauseNodeIds, allowedNodeIds);
+        if (request.IsLearningPathAssessment && !response.SuggestedScore.HasValue)
+            throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.ProposalRange);
         if (response.SuggestedScore.HasValue)
         {
+            if (request.IsLearningPathAssessment && request.Question.ReasoningRequired &&
+                !ReasoningEvidencePolicy.HasEvidence(request) && response.SuggestedScore > 0)
+                throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.ReasoningConsistency);
             if (response.SuggestedScore < 0 || response.SuggestedScore > request.Question.MaxScore
                 || response.SuggestedScore != Math.Round(response.SuggestedScore.Value, 2))
                 throw AIAnalysisValidationException.SemanticInvalid(AIResponseValidationRule.ProposalRange);

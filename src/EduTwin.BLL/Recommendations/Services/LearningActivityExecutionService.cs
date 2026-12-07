@@ -673,8 +673,9 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         var question = await db.Questions.AsNoTracking().SingleAsync(q => q.CenterId == a.CenterId && q.QuestionId == item.QuestionId, ct);
         var analysis = await db.ReasoningAnalyses.AsNoTracking().FirstOrDefaultAsync(x => x.CenterId == a.CenterId && x.AttemptId == item.AttemptId, ct);
         var correct = LearningPracticeScoring.Correctness(attempt, analysis);
-        var missingExplanation = !AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(attempt.ReasoningText) &&
-            !await db.AttemptAttachments.AsNoTracking().AnyAsync(x => x.CenterId == a.CenterId && x.AttemptId == attempt.AttemptId, ct);
+        var hasStudentImage = await db.AttemptAttachments.AsNoTracking().AnyAsync(x => x.CenterId == a.CenterId && x.AttemptId == attempt.AttemptId, ct);
+        var missingExplanation = !AssessmentAndReasoning.ReasoningEvidencePolicy.HasEvidence(
+            attempt.ReasoningText, hasStudentImage, question.QuestionType, attempt.FinalAnswer);
         var options = await db.QuestionOptions.AsNoTracking().Where(o => o.CenterId == a.CenterId && o.QuestionId == question.QuestionId).ToListAsync(ct);
         var chosen = options.FirstOrDefault(o => o.OptionId.ToString() == attempt.FinalAnswer || o.OptionLabel == attempt.FinalAnswer);
         var answer = string.Join("; ", options.Where(o => o.IsCorrect).Select(o => $"{o.OptionLabel}. {o.OptionText}"));
@@ -682,8 +683,9 @@ public sealed class LearningActivityExecutionService(EduTwinDbContext db, TimePr
         if (chosen != null && correct == false && question.GradingCriteria.OptionMisconceptions.TryGetValue(chosen.OptionId.ToString(), out var note))
             explanation = note + "\n\n" + explanation;
         return new QuestionLearningFeedbackDto { IsCorrect = correct, SubmittedAnswer = chosen == null ? attempt.FinalAnswer : $"{chosen.OptionLabel}. {chosen.OptionText}",
-            AiReasoningFeedback = analysis is { IsFallback: false } ? analysis.OverrideFeedback ?? analysis.Feedback : null,
-            AiReasoningScore = AssessmentAndReasoning.EffectiveReasoningQuality.Resolve(analysis) is decimal quality ? Math.Round(quality / 10m, 1) : null,
+            AiReasoningFeedback = missingExplanation ? AssessmentAndReasoning.ReasoningEvidencePolicy.MissingFeedback
+                : analysis is { IsFallback: false } ? analysis.OverrideFeedback ?? analysis.Feedback : null,
+            AiReasoningScore = !missingExplanation && AssessmentAndReasoning.EffectiveReasoningQuality.Resolve(analysis) is decimal quality ? Math.Round(quality / 10m, 1) : null,
             Status = analysis?.NeedsTeacherReview == true && analysis.ReviewDecision == null ?
                 missingExplanation ? "NeedsExplanation" : "AiReviewUncertain" :
                 attempt.Status == AttemptStatus.Completed ? "Reviewed" : correct.HasValue ? "Preliminary" : "Pending",

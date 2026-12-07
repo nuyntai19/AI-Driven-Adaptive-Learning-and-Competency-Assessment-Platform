@@ -738,6 +738,15 @@ export interface V4SessionEvaluationResultDto {
   hasPendingReview: boolean;
   evaluatedAt: string;
   practiceAccuracy?: number | null;
+  overallScore?: number | null;
+  totalQuestions?: number;
+  correctQuestions?: number;
+  unresolvedQuestions?: number;
+  aiOverallScore?: number | null;
+  aiScoredQuestions?: number;
+  aiUnresolvedQuestions?: number;
+  aiMissingRequiredReasoning?: number;
+  aiGradingInProgress?: boolean;
   isProvisional?: boolean;
   nextStep?: string | null;
   /** AI's reference view of answers + explanations; never changes the score. */

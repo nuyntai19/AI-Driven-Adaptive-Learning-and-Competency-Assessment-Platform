@@ -2,6 +2,7 @@ using System.Text.Json;
 using EduTwin.BLL.Recommendations.Planning;
 using EduTwin.BLL.AssessmentAndReasoning.Processing;
 using EduTwin.Contracts.AssessmentAndReasoning;
+using EduTwin.Contracts.CurriculumAndQuestions;
 using EduTwin.Contracts.Recommendations;
 using EduTwin.DAL.AssessmentAndReasoning;
 using EduTwin.DAL.Persistence;
@@ -170,15 +171,57 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
         result.DecisionReasons.Add(reason);
         if (result.Outcome != "PendingGrading")
         {
-            var questionIds = attempts.Select(a => a.QuestionId).Distinct().ToList();
-            // Read only the explanation requirement. Joining a soft-deleted question
+            var questionIds = items.Where(i => i.QuestionId.HasValue).Select(i => i.QuestionId!.Value).Distinct().ToList();
+            // Read explanation metadata. Joining a soft-deleted question
             // into the attempt query must not hide a historical submission or alter its score.
-            var reasoningRequired = await db.Questions.IgnoreQueryFilters().AsNoTracking()
+            var questionMetadata = await db.Questions.IgnoreQueryFilters().AsNoTracking()
                 .Where(q => q.CenterId == centerId && questionIds.Contains(q.QuestionId))
-                .ToDictionaryAsync(q => q.QuestionId, q => q.ReasoningRequired, cancellationToken);
+                .Select(q => new { q.QuestionId, q.ReasoningRequired, q.QuestionType, q.MaxScore }).ToListAsync(cancellationToken);
+            var reasoningRequired = questionMetadata.ToDictionary(q => q.QuestionId, q => q.ReasoningRequired);
             var imageAttempts = (await db.AttemptAttachments.AsNoTracking().Where(a => a.CenterId == centerId && ids.Contains(a.AttemptId))
                 .Select(a => a.AttemptId).ToListAsync(cancellationToken)).ToHashSet();
-            result.AiReasoningReview = ReasoningReview(attempts.Where(a => !a.Skipped).ToList(), analyses, reasoningRequired, imageAttempts);
+            if (allDone || result.Outcome == "TimedOut")
+            {
+                // Grade the whole exercise set, not just the subset with an AI explanation score.
+                // Study examples are not exercises. A non-answer is zero, not an omitted item.
+                var exerciseItems = activities.Where(a => a.ActivityType is not ("Study" or "WorkedExample"))
+                    .SelectMany(a => a.IssuedItems).Where(i => i.QuestionId.HasValue).ToList();
+                var graded = exerciseItems.Select(i => i.Attempt is { } attempt &&
+                        !AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(attempt.FinalAnswer) && !imageAttempts.Contains(attempt.AttemptId)
+                        ? false : LearningPracticeScoring.Correctness(i.Attempt, analyses.FirstOrDefault(r => r.AttemptId == i.AttemptId))).ToList();
+                result.TotalQuestions = (uint)graded.Count;
+                result.CorrectQuestions = (uint)graded.Count(correct => correct == true);
+                result.UnresolvedQuestions = (uint)graded.Count(correct => !correct.HasValue);
+                result.OverallScore = graded.Count == 0 || result.UnresolvedQuestions > 0 ? null
+                    : Math.Round(result.CorrectQuestions * 10m / graded.Count, 1, MidpointRounding.AwayFromZero);
+                decimal earned = 0m, possible = 0m;
+                var metadata = questionMetadata.ToDictionary(q => q.QuestionId);
+                foreach (var item in exerciseItems)
+                {
+                    if (!metadata.TryGetValue(item.QuestionId!.Value, out var question) || question.MaxScore <= 0)
+                    { result.AiUnresolvedQuestions++; continue; }
+                    possible += question.MaxScore;
+                    if (item.Attempt is not { } attempt || attempt.Skipped)
+                    { result.AiScoredQuestions++; continue; }
+                    var hasEvidence = AssessmentAndReasoning.ReasoningEvidencePolicy.HasEvidence(attempt.ReasoningText,
+                        imageAttempts.Contains(attempt.AttemptId), question.QuestionType, attempt.FinalAnswer);
+                    if (question.ReasoningRequired && !hasEvidence)
+                    { result.AiMissingRequiredReasoning++; result.AiScoredQuestions++; continue; }
+                    if (!AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(attempt.FinalAnswer) && !hasEvidence)
+                    { result.AiScoredQuestions++; continue; }
+                    var analysis = analyses.FirstOrDefault(a => a.AttemptId == attempt.AttemptId);
+                    var proposed = analysis?.OverrideAwardedScore ?? (analysis is { IsFallback: false } ? analysis.SuggestedScore : null);
+                    if (proposed is not decimal score || score < 0 || score > question.MaxScore)
+                    { result.AiUnresolvedQuestions++; continue; }
+                    earned += score;
+                    result.AiScoredQuestions++;
+                }
+                result.AiOverallScore = possible <= 0 || result.AiUnresolvedQuestions > 0 ? null
+                    : Math.Round(earned * 10m / possible, 1, MidpointRounding.AwayFromZero);
+                result.AiGradingInProgress = jobs.Any(j => PresentationOnlyAnalysis.IsRequested(j) && j.Status is AIJobStatus.Pending or AIJobStatus.Processing);
+            }
+            result.AiReasoningReview = ReasoningReview(attempts.Where(a => !a.Skipped).ToList(), analyses, reasoningRequired, imageAttempts,
+                questionMetadata.ToDictionary(q => q.QuestionId, q => q.QuestionType));
             if (result.AiReasoningReview is { } review)
             {
                 review.PendingAnswers = (uint)jobs.Count(j => PresentationOnlyAnalysis.IsRequested(j) && j.Status is AIJobStatus.Pending or AIJobStatus.Processing);
@@ -228,18 +271,22 @@ public sealed class LearningPathV4Evaluator(EduTwinDbContext db, TimeProvider cl
     /// fallbacks are not a judgment of the explanation); teacher corrections win. The run outcome above never uses it.
     /// </summary>
     internal static AiReasoningReviewDto? ReasoningReview(List<Attempt> answered, List<ReasoningAnalysis> analyses,
-        IReadOnlyDictionary<ulong, bool> reasoningRequired, IReadOnlySet<ulong>? imageAttempts = null)
+        IReadOnlyDictionary<ulong, bool> reasoningRequired, IReadOnlySet<ulong>? imageAttempts = null,
+        IReadOnlyDictionary<ulong, QuestionType>? questionTypes = null)
     {
         // The single work box also populates ReasoningText with the final answer.
         // That does not make an answer-only question an explanation exercise.
         static bool HasExplanation(Attempt a) => !string.IsNullOrWhiteSpace(a.ReasoningText) &&
             !string.Equals(a.ReasoningText.Trim(), a.FinalAnswer.Trim(), StringComparison.OrdinalIgnoreCase);
+        bool HasEvidence(Attempt a) => AssessmentAndReasoning.ReasoningEvidencePolicy.HasEvidence(
+            a.ReasoningText, imageAttempts?.Contains(a.AttemptId) == true,
+            questionTypes?.GetValueOrDefault(a.QuestionId) ?? QuestionType.ShortAnswer, a.FinalAnswer);
         var applicable = answered.Where(a => reasoningRequired.GetValueOrDefault(a.QuestionId) || HasExplanation(a) || imageAttempts?.Contains(a.AttemptId) == true).ToList();
         var reviewed = applicable.Select(a => (Attempt: a, Analysis: analyses.FirstOrDefault(r => r.AttemptId == a.AttemptId)))
-            .Where(x => x.Analysis is { IsFallback: false } &&
+            .Where(x => HasEvidence(x.Attempt) && x.Analysis is { IsFallback: false } &&
                 (x.Analysis.OverrideReasoningQuality ?? x.Analysis.ReasoningQuality).HasValue).ToList();
         if (applicable.Count == 0) return null;
-        var missing = applicable.Count(a => !AssessmentAndReasoning.ReasoningEvidencePolicy.HasText(a.ReasoningText) && imageAttempts?.Contains(a.AttemptId) != true);
+        var missing = applicable.Count(a => !HasEvidence(a));
         decimal Quality(ReasoningAnalysis r) => Math.Clamp(r.OverrideReasoningQuality ?? r.ReasoningQuality ?? 0m, 0m, 100m);
         var valid = reviewed.Count(x => Quality(x.Analysis!) >= 70m);
         var invalid = reviewed.Count(x => Quality(x.Analysis!) < 40m);

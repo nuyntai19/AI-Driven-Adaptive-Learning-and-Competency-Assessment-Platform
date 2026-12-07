@@ -19,7 +19,7 @@ import { QuestionImage } from "../QuestionImage";
 import { RichMathText } from "../math/RichMathText";
 import { useWorkInputMode } from "../../hooks/useWorkInputMode";
 import { WorkTextBox } from "../learning/WorkTextBox";
-import type { ActivityRunDto, AgendaItemDto, AiReasoningReviewDto, MissionRunDto, ActivitySubmissionResponseDto, QuestionLearningFeedbackDto, AssistanceResponseDto } from "../../types/learningPath";
+import type { ActivityRunDto, AgendaItemDto, MissionRunDto, ActivitySubmissionResponseDto, QuestionLearningFeedbackDto, AssistanceResponseDto, V4SessionEvaluationResultDto } from "../../types/learningPath";
 import { extractProblemDetails } from "../../utils/problemDetails";
 import { ongoingMissionFromError } from "../../utils/learningMission";
 
@@ -109,7 +109,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
   });
   const evaluation = useQuery({ queryKey: ["mission-evaluation", actor?.centerId, actor?.userId, run.data?.sessionRunId],
     queryFn: () => evaluateMissionRunV4(run.data!.sessionRunId), enabled: isOpen && !reviewBeforeFinish && !!run.data && (!reviewing || run.data.status === "Completed") && !current && !feedbackActivity && run.data.activities.length > 0 && (run.data.activities.every(done) || expired),
-    retry: false, staleTime: Infinity, refetchInterval: query => query.state.data?.outcome === "PendingGrading" || (query.state.data?.aiReasoningReview?.pendingAnswers ?? 0) > 0 ? 3000 : false, refetchIntervalInBackground: true });
+    retry: false, staleTime: Infinity, refetchInterval: query => query.state.data?.outcome === "PendingGrading" || query.state.data?.aiGradingInProgress || (query.state.data?.aiReasoningReview?.pendingAnswers ?? 0) > 0 ? 3000 : false, refetchIntervalInBackground: true });
   // Drop the cached run on close: reopening must read the server state (saved draft, hints, a cancelled or finished run).
   const close = () => {
     cache.removeQueries({ queryKey: ["mission-run"] });
@@ -236,7 +236,7 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
           if ((current.activityType === "Practice" && res.learningFeedback) || current.content) setFeedbackActivity(updated);
         }} /></div>}
         {reviewing && run.data && !feedbackActivity && <div className="rounded-xl bg-indigo-50 p-4 text-indigo-950"><h3 className="font-semibold">{outcomeNames[run.data.outcome] ?? "Bài làm đã lưu"}</h3><p className="mt-2 text-sm">Chọn số câu hoặc mở phần bên dưới để xem lại câu trả lời và lời giải đã lưu.</p></div>}
-        {reviewing && !feedbackActivity && evaluation.data?.aiReasoningReview && <AiReasoningReview review={evaluation.data.aiReasoningReview} />}
+        {reviewing && !feedbackActivity && evaluation.data && <SetScores result={evaluation.data} />}
         {!reviewing && evaluation.isFetching && !evaluation.data && run.data && !current && !feedbackActivity && <p role="status">Đang tổng kết buổi học…</p>}
         {!reviewing && evaluation.error && <div role="alert" className="rounded-xl bg-rose-50 p-4 text-rose-800">Chưa lấy được kết quả. Bài đã nộp vẫn được giữ. {extractProblemDetails(evaluation.error).message}
           <button className="ml-2 underline" onClick={() => void evaluation.refetch()}>Đánh giá lại</button></div>}
@@ -266,9 +266,8 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
             <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-5 text-indigo-950">
               <h3 className="text-xl font-semibold">{nextLabel ? "Đã xong phần kiểm tra này" : outcomeNames[evaluation.data.outcome] ?? evaluation.data.outcome}</h3>
               {evaluation.data.isProvisional && <p className="mt-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">Tạm đạt · chờ giáo viên xác nhận</p>}
-              {evaluation.data.practiceAccuracy != null && <div className="mt-3"><p className="text-sm font-semibold">Tỷ lệ đáp án đúng</p><p className="text-3xl font-bold">{Math.round(evaluation.data.practiceAccuracy * 100)}%</p><p className="mt-1 text-xs">Chỉ phản ánh đáp án; phần trình bày được đánh giá riêng bên dưới.</p></div>}
+              <SetScores result={evaluation.data} />
               {evaluation.data.decisionReasons.map((r, i) => <p className="mt-3 text-sm leading-relaxed" key={i}>{r}</p>)}
-              {evaluation.data.aiReasoningReview && <AiReasoningReview review={evaluation.data.aiReasoningReview} />}
               {evaluation.data.nextStep && <p className="mt-3 rounded-lg bg-white p-3 text-sm font-medium dark:bg-slate-900">Bước tiếp theo: {evaluation.data.nextStep}</p>}
               <p className="mt-4 text-sm">{nextLabel ? "Kết quả phần này được dùng để lập lộ trình. Nhận xét chi tiết có trong trang kết quả sau khi làm xong các phần." : "Quay lại tuyến học để xem bước tiếp theo và lịch ôn. Hoàn thành phần luyện chưa thay thế kết quả tự kiểm tra."}</p>
               <button className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-white" onClick={close}>{nextLabel ?? "Về tuyến học"}</button>
@@ -295,16 +294,27 @@ export function MissionPlayerModal({ isOpen, onClose, onResumeMission, mission, 
   </div>;
 }
 
-/** AI's overall reading of the answers with their explanations. Shown beside the score, never instead of it. */
-function AiReasoningReview({ review }: { review: AiReasoningReviewDto }) {
-  return <section aria-label="AI đánh giá phần giải thích" className="mt-4 rounded-lg border border-violet-200 bg-white p-4 text-slate-900 dark:border-violet-800 dark:bg-slate-900 dark:text-slate-100">
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h4 className="text-sm font-semibold">AI chấm phần trình bày</h4>
-      <p className="text-2xl font-bold tabular-nums text-violet-700 dark:text-violet-300">{review.score == null ? (review.pendingAnswers ?? 0) > 0 ? "Đang chấm…" : (review.failedAnswers ?? 0) > 0 ? "Chưa chấm được" : "Chưa có điểm" : `${review.score}/10`}</p>
-    </div>
-    <p className="mt-2 text-sm leading-relaxed">{review.summary}</p>
-    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Điểm tham khảo do AI chấm phần lập luận. Không thay đổi điểm theo câu đúng ở trên, không dùng để xác nhận năng lực; giáo viên có thể điều chỉnh.</p>
-  </section>;
+function SetScores({ result }: { result: V4SessionEvaluationResultDto }) {
+  if (!result.totalQuestions) return null;
+  const scoreText = (score: number) => `${score.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}/10`;
+  return <div className="mt-4 grid gap-4 md:grid-cols-2">
+    <section aria-label="Điểm theo đáp án đúng" className="rounded-xl border border-indigo-200 bg-white p-5 dark:border-indigo-800 dark:bg-slate-900">
+    <h4 className="font-semibold">Điểm theo đáp án đúng</h4>
+    <p className="mt-2 text-3xl font-bold tabular-nums">{result.overallScore == null ? "Đang chờ chấm" : scoreText(result.overallScore)}</p>
+    <p className="mt-2 text-sm">Đúng {result.correctQuestions ?? 0}/{result.totalQuestions} câu{(result.unresolvedQuestions ?? 0) > 0 ? ` · ${result.unresolvedQuestions} câu đang chờ chấm` : ` · Sai hoặc chưa trả lời ${result.totalQuestions - (result.correctQuestions ?? 0)} câu`}.</p>
+    <p className="mt-1 text-xs">Tính trên toàn bộ {result.totalQuestions} câu. Câu sai, bỏ trống hoặc ghi “chưa biết/không biết” được 0 điểm.</p>
+    <p className="mt-1 text-xs">Câu trắc nghiệm tính theo phương án đã chọn; phần giải thích được xét ở điểm AI bên dưới.</p>
+    </section>
+    <section aria-label="Điểm AI tổng hợp" className="rounded-xl border border-violet-200 bg-white p-5 dark:border-violet-800 dark:bg-slate-900">
+      <h4 className="font-semibold">Điểm AI tổng hợp</h4>
+      <p className="mt-2 text-3xl font-bold tabular-nums">{result.aiOverallScore == null ? result.aiGradingInProgress ? "AI đang chấm…" : "Chưa có điểm AI" : scoreText(result.aiOverallScore)}</p>
+      <p className="mt-2 text-sm">Đánh giá cả đáp án và cách trình bày trên toàn bộ {result.totalQuestions} câu.</p>
+      {(result.aiMissingRequiredReasoning ?? 0) > 0 && <p className="mt-2 text-sm">{result.aiMissingRequiredReasoning} câu thiếu phần giải thích bắt buộc hoặc chỉ ghi “không biết”: 0 điểm ở phần AI tổng hợp.</p>}
+      {(result.aiUnresolvedQuestions ?? 0) > 0 && <p className="mt-2 text-sm">Còn {result.aiUnresolvedQuestions} câu chưa có kết quả AI. Chưa chốt điểm tổng khi chưa đủ kết quả.</p>}
+      {(result.aiReasoningReview?.analyzedAnswers ?? 0) > 0 && <p className="mt-2 text-sm">Cách giải: {result.aiReasoningReview!.validExplanations} câu tốt, {result.aiReasoningReview!.weakExplanations} câu cần bổ sung, {result.aiReasoningReview!.invalidExplanations} câu chưa đạt.</p>}
+      <p className="mt-2 text-xs">Điểm AI dựa trên tiêu chí chấm của từng câu; không lấy trung bình riêng các câu làm được. Xem nhận xét từng câu bên dưới.</p>
+    </section>
+  </div>;
 }
 
 function clock(seconds: number): string {

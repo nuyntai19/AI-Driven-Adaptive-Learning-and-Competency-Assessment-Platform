@@ -9,6 +9,19 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 public sealed class GeminiPromptBuilderTests
 {
     [Fact]
+    public void LearningPathCombinedGrading_ReceivesRequiredWorkFlagAndSeparateAnswerVerdictRule()
+    {
+        var original = CreateRequest();
+        var request = original with { IsLearningPathAssessment = true, Question = original.Question with { ReasoningRequired = true } };
+        var prompt = new GeminiPromptBuilder().Build(request);
+        using var input = ExtractInputJson(prompt);
+        Assert.True(input.RootElement.GetProperty("isLearningPathAssessment").GetBoolean());
+        Assert.True(input.RootElement.GetProperty("question").GetProperty("reasoningRequired").GetBoolean());
+        Assert.Contains("assesses BOTH the final answer and the student's demonstrated work", prompt);
+        Assert.Contains("suggestedScore MUST be 0", prompt);
+        Assert.Contains("never changes the separate deterministic answer verdict", prompt);
+    }
+    [Fact]
     public void Build_QuestionImageWithoutVisualRubric_DoesNotInviteInventedStudentEvidenceOrEquationOnlySolutions()
     {
         var original = CreateRequest();

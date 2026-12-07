@@ -75,6 +75,39 @@ async function main() {
       catch (error) { results.push({ name, status: 'FAIL', error: error.message }); console.error('FAIL ' + name + ': ' + error.message.split('\n')[0]); process.exitCode = 1; }
     };
 
+    await open('reasoning-partial');
+    await check('correct choices with six missing explanations show answer 5/10 and combined AI 0/10 in two cards', async () => {
+      await wait('Boolean(document.querySelector(\'[aria-label="Điểm AI tổng hợp"]\'))', 'two score cards');
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Điểm theo đáp án đúng"] .text-3xl\').textContent'), '5/10');
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Điểm AI tổng hợp"] .text-3xl\').textContent'), '0/10');
+      assert.ok(await evaluate('document.querySelector(\'[aria-label="Điểm AI tổng hợp"]\').innerText.includes("6 câu thiếu phần giải thích")'));
+      await clean(); await capture('two-grading-cards');
+    });
+    await open('reasoning-missing');
+    await check('six non-answers show an explicit whole-set zero', async () => {
+      await wait('Boolean(document.querySelector(\'[aria-label="Điểm AI tổng hợp"]\'))', 'whole-set zero');
+      for (const label of ['Điểm theo đáp án đúng', 'Điểm AI tổng hợp'])
+        assert.equal(await evaluate(`document.querySelector('[aria-label="${label}"] .text-3xl').textContent`), '0/10');
+      await clean();
+    });
+    await open('reasoning-combined');
+    await check('the AI card uses the combined grade, not the answer score or reasoning-quality average', async () => {
+      await wait('Boolean(document.querySelector(\'[aria-label="Điểm AI tổng hợp"]\'))', 'combined grade');
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Điểm theo đáp án đúng"] .text-3xl\').textContent'), '1,7/10');
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Điểm AI tổng hợp"] .text-3xl\').textContent'), '3/10');
+      await clean();
+    });
+    await open('reasoning-ai-pending');
+    await check('missing AI results leave the AI card ungraded without hiding the answer score', async () => {
+      await wait('Boolean(document.querySelector(\'[aria-label="Điểm AI tổng hợp"]\'))', 'unavailable AI proposal');
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Điểm theo đáp án đúng"] .text-3xl\').textContent'), '5/10');
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Điểm AI tổng hợp"] .text-3xl\').textContent'), 'Chưa có điểm AI');
+      await clean();
+    });
+    if (process.argv.includes('--reasoning-only')) {
+      fs.writeFileSync(path.join(output, 'reasoning-browser-results.json'), JSON.stringify({ kind: 'real-chrome-components-with-http-fixtures', liveApiVerified: false, results }, null, 2));
+      return;
+    }
     await open('placement-draft-race');
     await check('one tab serializes autosave and pause, then advances without a false draft conflict', async () => {
       await wait('Boolean(document.querySelector("textarea"))', 'language answer box');

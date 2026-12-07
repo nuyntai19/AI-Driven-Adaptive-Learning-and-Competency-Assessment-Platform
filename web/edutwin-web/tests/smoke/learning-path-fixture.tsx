@@ -48,7 +48,7 @@ const activities = placement ? [
 ] : [activity];
 const run: any = { requiresSubmissionConfirmation: placement, sessionRunId: 1, sessionId: 'mission', status: 'InProgress', outcome: 'None', runNumber: 1, activities,
   startedAt: new Date().toISOString(), ...(scenario === 'expired' ? { expiresAt: new Date(Date.now() + 1500).toISOString() } : {}) };
-if (scenario === 'reasoning-missing') {
+if (scenario.startsWith('reasoning-')) {
   run.status = 'Completed';
   Object.assign(activity, { activityType: 'Practice', status: 'Submitted', submittedResponse: 'không biết',
     learningFeedback: { isCorrect: false, status: 'NeedsExplanation', submittedAnswer: 'không biết', correctAnswer: '2',
@@ -206,9 +206,19 @@ httpClient.defaults.adapter = async config => {
     target.status = 'Submitted'; target.submittedResponse = body.finalAnswer;
     data = { activityRunId: target.activityRunId, activityStatus: 'Submitted', isRunFinished: true };
   }
-  else if (url.endsWith('/evaluate-v4')) { run.status = 'Completed'; data = scenario === 'reasoning-missing'
-    ? { sessionRunId: 1, outcome: 'ActivityOnlyCompleted', practiceAccuracy: .667, decisionReasons: ['Bộ luyện: đúng 4/6 câu.'],
-      aiReasoningReview: { score: null, analyzedAnswers: 0, totalAnswers: 6, missingExplanations: 6, validExplanations: 0,
+  else if (url.endsWith('/evaluate-v4')) { run.status = 'Completed'; data = scenario.startsWith('reasoning-')
+    ? { sessionRunId: 1, outcome: 'ActivityOnlyCompleted',
+      overallScore: scenario === 'reasoning-combined' ? 1.7 : scenario === 'reasoning-missing' ? 0 : 5,
+      totalQuestions: 6, correctQuestions: scenario === 'reasoning-combined' ? 1 : scenario === 'reasoning-missing' ? 0 : 3, unresolvedQuestions: 0,
+      aiOverallScore: scenario === 'reasoning-combined' ? 3 : scenario === 'reasoning-ai-pending' ? null : 0,
+      aiScoredQuestions: scenario === 'reasoning-ai-pending' ? 5 : 6, aiUnresolvedQuestions: scenario === 'reasoning-ai-pending' ? 1 : 0,
+      aiMissingRequiredReasoning: scenario === 'reasoning-partial' || scenario === 'reasoning-missing' ? 6 : 0, aiGradingInProgress: false,
+      practiceAccuracy: scenario === 'reasoning-combined' ? .167 : scenario === 'reasoning-missing' ? 0 : .5,
+      decisionReasons: [scenario === 'reasoning-combined' ? 'Bộ luyện: đúng 1/6 câu.' : scenario === 'reasoning-missing' ? 'Bộ luyện: đúng 0/6 câu.' : 'Bộ luyện: đúng 3/6 câu.'],
+      aiReasoningReview: scenario === 'reasoning-combined' ? { score: 9, analyzedAnswers: 6, totalAnswers: 6, missingExplanations: 0,
+        validExplanations: 6, weakExplanations: 0, invalidExplanations: 0, correctButUnexplained: 0,
+        summary: 'AI đã đánh giá cách giải của 6/6 câu.' }
+        : { score: null, analyzedAnswers: 0, totalAnswers: 6, missingExplanations: 6, validExplanations: 0,
         weakExplanations: 0, invalidExplanations: 0, correctButUnexplained: 0, summary: 'Có 6/6 câu chưa có nội dung lập luận để đánh giá.' } }
     : { sessionRunId: 1, outcome: scenario === 'expired' ? 'TimedOut' : 'Inconclusive', decisionReasons: [scenario === 'expired' ? 'Đã hết giờ. Giữ câu đã nộp.' : 'Câu đã bỏ qua: chưa đủ bằng chứng.'], nextMissionOptions: [], provenSkills: [], skillsNeedingSupport: [] }; }
   else { record.unknown.push(url); throw new Error('Unhandled fixture request: ' + url); }

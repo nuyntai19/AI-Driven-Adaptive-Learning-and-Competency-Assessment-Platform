@@ -6,6 +6,8 @@ namespace EduTwin.BLL.AssessmentAndReasoning.AI;
 
 public sealed record AnalyzeReasoningRequest
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLearningPathAssessment { get; init; }
     // Server-owned repair hint, not student data and not part of checkpoint identity.
     [JsonIgnore]
     public AIResponseValidationRule? ResponseRepairRule { get; init; }
@@ -26,6 +28,8 @@ public sealed record AnalyzeReasoningRequest
 
 public sealed record AnalyzeReasoningQuestion
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReasoningRequired { get; init; }
     public decimal MaxScore { get; init; } = 10m;
     public string ContentLanguage { get; init; } = "vi";
     public IReadOnlyList<AnalyzeReasoningOption> Options { get; init; } = [];

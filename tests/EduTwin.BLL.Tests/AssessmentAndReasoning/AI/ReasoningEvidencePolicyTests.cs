@@ -8,6 +8,15 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 
 public sealed class ReasoningEvidencePolicyTests
 {
+    [Fact]
+    public void LearningPathCombinedGrade_RequiresZeroWhenRequiredWorkIsMissing_EvenForCorrectChoice()
+    {
+        var original = Request("không biết");
+        var request = original with { IsLearningPathAssessment = true, Question = original.Question with { ReasoningRequired = true } };
+        var error = Assert.Throws<AIAnalysisValidationException>(() => new AnalyzeReasoningResponseValidator().Validate(request, Response()));
+        Assert.Equal(AIResponseValidationRule.ReasoningConsistency, error.ValidationRule);
+        new AnalyzeReasoningResponseValidator().Validate(request, Response() with { SuggestedScore = 0 });
+    }
     [Theory]
     [InlineData("7", "7")]
     [InlineData("x = 7", "7")]

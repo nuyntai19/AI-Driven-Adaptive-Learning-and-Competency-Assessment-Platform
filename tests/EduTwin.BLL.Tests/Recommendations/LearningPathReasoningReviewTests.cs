@@ -9,6 +9,102 @@ namespace EduTwin.BLL.Tests.Recommendations;
 
 public sealed class LearningPathReasoningReviewTests
 {
+    [Fact]
+    public async Task CorrectChoicesWithoutRequiredReasoning_KeepAnswerPoints_ButCombinedAiScoreIsZero()
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (true, "không biết", 100m));
+        var attempts = await f.Db.Attempts.OrderBy(a => a.AttemptId).ToListAsync();
+        for (var i = 3; i < attempts.Count; i++)
+        { attempts[i].FinalAnswer = "wrong"; attempts[i].IsCorrect = false; }
+        foreach (var analysis in await f.Db.ReasoningAnalyses.ToListAsync()) analysis.SuggestedScore = 10;
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(5m, result.OverallScore);
+        Assert.Equal(3u, result.CorrectQuestions);
+        Assert.Equal(0m, result.AiOverallScore);
+        Assert.Equal(6u, result.AiMissingRequiredReasoning);
+        Assert.Equal(6u, result.AiScoredQuestions);
+        Assert.Equal(0u, result.AiUnresolvedQuestions);
+    }
+
+    [Fact]
+    public async Task CombinedAiScore_UsesNativePointProposalsAcrossAllQuestions_NotReasoningQualityAverage()
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (true, "Em áp dụng quy tắc đã học và đối chiếu kết quả với điều kiện.", 90m));
+        var attempts = await f.Db.Attempts.Include(a => a.Question).OrderBy(a => a.AttemptId).ToListAsync();
+        var analyses = await f.Db.ReasoningAnalyses.OrderBy(a => a.AttemptId).ToListAsync();
+        attempts[0].Question.MaxScore = 20;
+        for (var i = 0; i < attempts.Count; i++)
+        {
+            analyses[i].SuggestedScore = i == 0 ? 14 : i == 1 ? 7 : 0;
+            if (i > 0) { attempts[i].FinalAnswer = "wrong"; attempts[i].IsCorrect = false; }
+        }
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(1.7m, result.OverallScore);
+        Assert.Equal(3m, result.AiOverallScore); // (14 + 7) / (20 + 5*10) * 10.
+        Assert.Equal(6u, result.AiScoredQuestions);
+        Assert.Equal(9m, result.AiReasoningReview!.Score); // Deliberately distinct from the combined score.
+    }
+
+    [Fact]
+    public async Task MissingAiProposal_DoesNotShrinkTheDenominatorOrFabricateACombinedGrade()
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (true, "Em áp dụng quy tắc đã học và kiểm tra điều kiện.", 100m));
+        var analyses = await f.Db.ReasoningAnalyses.OrderBy(a => a.AttemptId).ToListAsync();
+        foreach (var analysis in analyses.Skip(1)) analysis.SuggestedScore = 10;
+        await f.Db.SaveChangesAsync();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(10m, result.OverallScore);
+        Assert.Null(result.AiOverallScore);
+        Assert.Equal(1u, result.AiUnresolvedQuestions);
+        Assert.Equal(5u, result.AiScoredQuestions);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1.7)]
+    [InlineData(3, 5)]
+    [InlineData(6, 10)]
+    public async Task WholeSetScore_CountsAllSixQuestions_IncludingNonAnswers(int correct, double expected)
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, answer) => (false, answer, 100m));
+        var attempts = await f.Db.Attempts.OrderBy(a => a.AttemptId).ToListAsync();
+        for (var i = correct; i < attempts.Count; i++)
+        { attempts[i].FinalAnswer = "không biết"; attempts[i].ReasoningText = "không biết"; attempts[i].IsCorrect = null; }
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal((decimal)expected, result.OverallScore);
+        Assert.Equal(6u, result.TotalQuestions);
+        Assert.Equal((uint)correct, result.CorrectQuestions);
+        Assert.Equal(0u, result.UnresolvedQuestions);
+    }
+
+    [Fact]
+    public async Task EssayWorkInFinalAnswer_StillSupportsReasoningReview()
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (true, "Thay x = 3 vào y = 2x + 1, ta được y = 7.", 80m));
+        foreach (var attempt in await f.Db.Attempts.Include(a => a.Question).ToListAsync())
+        {
+            attempt.Question.QuestionType = EduTwin.Contracts.CurriculumAndQuestions.QuestionType.Essay;
+            attempt.FinalAnswer = attempt.ReasoningText!;
+            attempt.ReasoningText = null;
+        }
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        var review = (await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId)).AiReasoningReview;
+        Assert.Equal(8m, review!.Score);
+        Assert.Equal(0u, review.MissingExplanations);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -85,7 +181,35 @@ public sealed class LearningPathReasoningReviewTests
         var activity = await f.Execution.GetActivityRunAsync(f.Center, f.Student, run.Activities[0].ActivityRunId);
         Assert.False(activity.LearningFeedback!.IsCorrect);
         Assert.Equal("NeedsExplanation", activity.LearningFeedback.Status);
-        Assert.Equal("Test feedback", activity.LearningFeedback.AiReasoningFeedback);
+        Assert.Equal(EduTwin.BLL.AssessmentAndReasoning.ReasoningEvidencePolicy.MissingFeedback, activity.LearningFeedback.AiReasoningFeedback);
+    }
+
+    [Theory]
+    [InlineData("không biết")]
+    [InlineData("ko biết ")]
+    [InlineData("Em không biết.")]
+    [InlineData("")]
+    public async Task NonAnswers_RejectLegacyPerfectAiScore_InSummaryAndQuestionFeedback(string text)
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (true, string.IsNullOrWhiteSpace(text) ? "không biết" : text, 100m));
+        foreach (var attempt in await f.Db.Attempts.ToListAsync())
+        { attempt.FinalAnswer = string.IsNullOrWhiteSpace(text) ? "không biết" : text; attempt.ReasoningText = text; attempt.IsCorrect = false; attempt.AwardedScore = 0; }
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(0m, result.PracticeAccuracy);
+        Assert.Equal(0m, result.OverallScore);
+        Assert.Equal(6u, result.TotalQuestions);
+        var review = Assert.IsType<AiReasoningReviewDto>(result.AiReasoningReview);
+        Assert.Null(review.Score);
+        Assert.Equal(0u, review.AnalyzedAnswers);
+        Assert.Equal(0u, review.ValidExplanations);
+        Assert.Equal(6u, review.MissingExplanations);
+        var activity = await f.Execution.GetActivityRunAsync(f.Center, f.Student, run.Activities[0].ActivityRunId);
+        Assert.Null(activity.LearningFeedback!.AiReasoningScore);
+        Assert.Equal(EduTwin.BLL.AssessmentAndReasoning.ReasoningEvidencePolicy.MissingFeedback, activity.LearningFeedback.AiReasoningFeedback);
     }
 
     [Fact]
@@ -99,6 +223,9 @@ public sealed class LearningPathReasoningReviewTests
         await f.Db.SaveChangesAsync();
         var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
         Assert.Null(result.PracticeAccuracy);
+        Assert.Null(result.OverallScore);
+        Assert.Equal(6u, result.TotalQuestions);
+        Assert.Equal(1u, result.UnresolvedQuestions);
         Assert.Contains(result.DecisionReasons, r => r.Contains("1/6"));
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EduTwin.BLL.AssessmentAndReasoning;
 using EduTwin.BLL.AssessmentAndReasoning.AI;
 using EduTwin.BLL.AssessmentAndReasoning.Evidence;
 using EduTwin.BLL.AssessmentAndReasoning.Jobs;
@@ -14,6 +15,48 @@ namespace EduTwin.BLL.Tests.Recommendations;
 
 public class PresentationOnlyAnalysisTests
 {
+    [Theory]
+    [InlineData("IndependentCheck")]
+    [InlineData("Practice")]
+    public async Task AnswerOnlyQuestions_CompleteCombinedAiGrading_WithoutChangingAnswerVerdicts(string purpose)
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await SubmitCheck(f, purpose: purpose);
+        foreach (var question in await f.Db.Questions.ToListAsync()) question.ReasoningRequired = false;
+        foreach (var attempt in await f.Db.Attempts.ToListAsync()) attempt.Status = AttemptStatus.Completed;
+        foreach (var job in await f.Db.AIAnalysisJobs.ToListAsync()) job.Status = AIJobStatus.Completed;
+        await f.Db.SaveChangesAsync();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(6m, result.OverallScore);
+        Assert.True(result.AiGradingInProgress);
+        Assert.Null(result.AiOverallScore);
+        Assert.Equal(5u, result.AiUnresolvedQuestions);
+        Assert.Equal(5, await f.Db.AIAnalysisJobs.CountAsync(j => j.CorrelationId.StartsWith(PresentationOnlyAnalysis.Prefix)));
+        var ai = new Mock<IAIService>();
+        ai.Setup(s => s.AnalyzeReasoningAsync(It.IsAny<AnalyzeReasoningRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AnalyzeReasoningRequest request, CancellationToken _) => {
+                var hasWork = ReasoningEvidencePolicy.HasEvidence(request);
+                return new AnalyzeReasoningResponse { SchemaVersion = AIAnalysisContract.SchemaVersion, Language = "vi",
+                    MethodDetected = hasWork ? "Áp dụng quy tắc" : null, ReasoningQuality = hasWork ? 80 : 0,
+                    ReasoningVerdict = hasWork ? "Valid" : "Uncertain", ErrorType = ErrorType.None,
+                    AnswerAssessment = request.StudentSubmission.PreliminaryIsCorrect == true ? "Correct" : "Incorrect",
+                    SuggestedScore = request.StudentSubmission.PreliminaryIsCorrect == true ? request.Question.MaxScore : 0,
+                    MissingSteps = [], RootCauseNodeIds = [], Confidence = 90,
+                    Feedback = "Đã đối chiếu đáp án. Câu này không bắt buộc trình bày phương pháp giải." };
+            });
+        foreach (var job in await f.Db.AIAnalysisJobs.ToListAsync())
+        {
+            Claim(job); await f.Db.SaveChangesAsync();
+            Assert.Equal(AIAnalysisJobProcessingOutcome.Completed,
+                (await Worker(f, ai.Object).ExecuteAsync(job.AnalysisJobId, "presentation-test", default)).Outcome);
+        }
+        var final = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(6m, final.OverallScore);
+        Assert.Equal(6m, final.AiOverallScore);
+        Assert.False(final.AiGradingInProgress);
+        Assert.Equal(0u, final.AiUnresolvedQuestions);
+    }
+
     [Fact]
     public async Task IncompleteCheck_DoesNotSendExplanationsBeforeSubmission()
     {
@@ -54,6 +97,7 @@ public class PresentationOnlyAnalysisTests
         Assert.Equal(result.Outcome, final.Outcome);
         Assert.Equal(0u, final.AiReasoningReview!.PendingAnswers);
         Assert.Equal(8m, final.AiReasoningReview.Score);
+        Assert.Equal(2m, final.AiOverallScore);
         Assert.Equal(2u, final.AiReasoningReview.AnalyzedAnswers);
         ai.Verify(s => s.AnalyzeReasoningAsync(It.IsAny<AnalyzeReasoningRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         Assert.All(await f.Db.AIAnalysisJobs.ToListAsync(), j => Assert.Equal(AIJobStatus.Completed, j.Status));
@@ -117,7 +161,7 @@ public class PresentationOnlyAnalysisTests
             .ReturnsAsync(new AnalyzeReasoningResponse { SchemaVersion = AIAnalysisContract.SchemaVersion, Language = "vi",
                 MethodDetected = "Áp dụng quy tắc", ReasoningQuality = 80, ErrorType = ErrorType.None,
                 MissingSteps = [], RootCauseNodeIds = [], Confidence = 90, Feedback = "Lập luận rõ ràng.",
-                AnswerAssessment = "Incorrect", ReasoningVerdict = "Valid" });
+                AnswerAssessment = "Incorrect", ReasoningVerdict = "Valid", SuggestedScore = 5 });
         return ai;
     }
 
@@ -128,21 +172,23 @@ public class PresentationOnlyAnalysisTests
             new AIAnalysisJobStateMachine(), new EvidenceGate(), new EvidenceAssessmentFactory(), TimeProvider.System);
     }
 
-    private static async Task<MissionRunDto> SubmitCheck(LearningPathV4Fixture f, int count = 5)
+    private static async Task<MissionRunDto> SubmitCheck(LearningPathV4Fixture f, int count = 5, string purpose = "IndependentCheck")
     {
-        var mission = await f.Activate("IndependentCheck", "101");
-        var run = await f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(mission.MissionId));
+        var mission = await f.Activate(purpose, "101");
+        var run = await f.Execution.StartMissionAsync(f.Center, f.Student, Guid.Parse(mission.MissionId), new StartMissionRequest { QuestionCount = 5 });
         var stored = await f.Db.LearningPathSessionRuns.SingleAsync(r => r.SessionRunId == run.SessionRunId);
-        stored.PolicySnapshot = JsonSerializer.SerializeToDocument(new { isPlacement = true, minimumIndependentQuestions = 3 });
+        stored.PolicySnapshot = JsonSerializer.SerializeToDocument(new { isPlacement = purpose == "IndependentCheck", minimumIndependentQuestions = 3 });
         await f.Db.SaveChangesAsync();
         for (var i = 0; i < Math.Min(count, run.Activities.Count); i++)
         {
             var a = run.Activities[i];
             var q = await f.Db.Questions.SingleAsync(q => q.QuestionId == a.Question!.Question!.QuestionId);
+            q.ReasoningRequired = true;
+            await f.Db.SaveChangesAsync();
             var answer = i < 3 ? q.CorrectAnswer : "wrong";
             var reasoning = i is 0 or 4 ? "Em áp dụng quy tắc của câu hỏi rồi đối chiếu với dữ kiện đã cho." : i == 1 ? answer : i == 3 ? "không biết" : null;
             await f.Execution.SubmitActivityAsync(f.Center, f.Student, a.ActivityRunId,
-                new SubmitActivityRequest { ClientSubmissionId = Guid.NewGuid(), QuestionId = q.QuestionId, FinalAnswer = answer, ReasoningText = reasoning });
+                new SubmitActivityRequest { ClientSubmissionId = Guid.NewGuid(), QuestionId = q.QuestionId, FinalAnswer = answer, ReasoningText = reasoning ?? "không biết" });
         }
         return run;
     }

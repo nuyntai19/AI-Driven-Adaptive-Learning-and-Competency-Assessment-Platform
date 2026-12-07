@@ -57,10 +57,12 @@ public sealed class AIAnalysisRequestFactory : IAIAnalysisRequestFactory
 
         return new AnalyzeReasoningRequest
         {
+            IsLearningPathAssessment = attempt.SessionRunId.HasValue,
             SchemaVersion = AIAnalysisContract.SchemaVersion,
             Language = "vi", // Feedback language is independent of the English question/answer language.
             Question = new AnalyzeReasoningQuestion
             {
+                ReasoningRequired = question.ReasoningRequired,
                 QuestionType = question.QuestionType,
                 AnswerEvaluationMode = question.AnswerEvaluationMode,
                 QuestionText = question.QuestionText,

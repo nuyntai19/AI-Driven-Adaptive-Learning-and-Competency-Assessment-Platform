@@ -2,6 +2,7 @@ using EduTwin.BLL.AssessmentAndReasoning.AI;
 using EduTwin.BLL.AssessmentAndReasoning.Attachments;
 using EduTwin.BLL.AssessmentAndReasoning.Jobs;
 using EduTwin.BLL.Recommendations;
+using EduTwin.BLL.Recommendations.Planning;
 using EduTwin.Contracts.AssessmentAndReasoning;
 using EduTwin.DAL.AssessmentAndReasoning;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ public sealed partial class AIAnalysisJobProcessor
     {
         var run = await _dbContext.LearningPathSessionRuns.AsNoTracking().Include(r => r.Session).SingleOrDefaultAsync(r =>
             r.CenterId == attempt.CenterId && r.StudentId == attempt.StudentId && r.SessionRunId == attempt.SessionRunId, ct);
-        if (attempt.AssignmentId != null || attempt.Skipped || run == null || !PresentationOnlyAnalysis.IsSelfGradedCheck(run))
+        if (attempt.AssignmentId != null || attempt.Skipped || run == null || run.Session.PolicyVersion != LearningPathV4Data.Policy)
             return Result(initialJob.AnalysisJobId, attempt.AttemptId, AIAnalysisJobProcessingOutcome.NotEligible);
         var context = await LoadRequestContextAsync(attempt.CenterId, attempt.QuestionId, ct);
         if (context == null) return await PresentationFailureAsync(initialJob, attempt, worker, ct);
@@ -41,7 +42,10 @@ public sealed partial class AIAnalysisJobProcessor
                 request.StudentSubmission.ImageParts.Zip(images).Any(pair => pair.First.MimeType != pair.Second.MimeType ||
                     !pair.First.Data.AsSpan().SequenceEqual(pair.Second.Data)))
                 throw new AttemptAttachmentStorageUnavailableException("Student image evidence was lost while preparing the request.");
-            if (!ReasoningEvidencePolicy.HasEvidence(request))
+            // Answer-only exercises still need a combined AI grade. Missing work is a
+            // blocker only when that question actually requires an explanation.
+            if (!ReasoningEvidencePolicy.HasEvidence(request) &&
+                (context.Question.ReasoningRequired || !ReasoningEvidencePolicy.HasText(request.StudentSubmission.FinalAnswer)))
                 return await PresentationFailureAsync(initialJob, attempt, worker, ct);
             fingerprint = AIAnalysisCheckpointStore.Fingerprint(request,
                 (_aiService as IAIAnalysisProfile)?.AnalysisProfileVersion ?? AIAnalysisContract.SchemaVersion, context.Question.RowVersion);
