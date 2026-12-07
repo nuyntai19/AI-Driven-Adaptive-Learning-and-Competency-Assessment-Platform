@@ -21,6 +21,27 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.ReviewQueue;
 public sealed class ListTeacherReviewQueueUseCaseTests
 {
     [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 10)]
+    public async Task ProviderIdentifiedOffTopicWork_UsesRequiredWorkPolicyInTeacherProposal(bool required, int expected)
+    {
+        var f = await CreateFixtureAsync(UserRole.Teacher);
+        await using var db = f.Context;
+        var attempt = await db.Attempts.SingleAsync(a => a.AttemptId == 1);
+        attempt.ReasoningText = "ưqfewgretn";
+        (await db.Questions.SingleAsync(q => q.QuestionId == attempt.QuestionId)).ReasoningRequired = required;
+        db.AttemptAttachments.Remove(await db.AttemptAttachments.SingleAsync());
+        var analysis = await db.ReasoningAnalyses.SingleAsync(a => a.AnalysisId == 11);
+        analysis.IsFallback = false; analysis.MethodDetected = null; analysis.ReasoningQuality = null;
+        analysis.ReasoningVerdict = "Uncertain"; analysis.SuggestedScore = 10;
+        await db.SaveChangesAsync();
+        var result = await new ListTeacherReviewQueueUseCase(db, f.Tenant,
+            new StubClassOwnershipGuard(OwnershipDecision.Allowed)).ExecuteAsync(new TeacherReviewQueueQuery(), default);
+        Assert.Equal((decimal)expected, Assert.Single(result.Data!).SuggestedScore);
+        Assert.Equal(10m, analysis.SuggestedScore);
+    }
+
+    [Theory]
     [InlineData(false, 10)]
     [InlineData(true, 0)]
     public async Task ExecuteAsync_NonAnswerDoesNotExposeFabricatedAiReasoningOrOverwriteTeacherQuality(bool required, int expectedProposal)

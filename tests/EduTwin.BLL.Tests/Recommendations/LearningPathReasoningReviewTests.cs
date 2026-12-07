@@ -10,6 +10,23 @@ namespace EduTwin.BLL.Tests.Recommendations;
 public sealed class LearningPathReasoningReviewTests
 {
     [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 10)]
+    public async Task LegacyOffTopicAiProposals_RespectRequiredWorkInWholeSetScore(bool required, int expected)
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (required, "ưqfewgretn", null));
+        foreach (var analysis in await f.Db.ReasoningAnalyses.ToListAsync())
+        { analysis.ReasoningVerdict = "Uncertain"; analysis.MethodDetected = null; analysis.SuggestedScore = 10; }
+        await f.Db.SaveChangesAsync();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal(10m, result.OverallScore);
+        Assert.Equal((decimal)expected, result.AiOverallScore);
+        Assert.Equal(required ? 6u : 0u, result.AiMissingRequiredReasoning);
+        Assert.All(await f.Db.ReasoningAnalyses.ToListAsync(), a => Assert.Equal(10m, a.SuggestedScore));
+    }
+
+    [Theory]
     [InlineData("Incorrect", 0, 0)]
     [InlineData("Correct", 4, 6.7)]
     public async Task CompletedAiVerdicts_ResolveFourUnparseableAnswers_WithoutChangingStoredGrades(string verdict, int correct, double score)
