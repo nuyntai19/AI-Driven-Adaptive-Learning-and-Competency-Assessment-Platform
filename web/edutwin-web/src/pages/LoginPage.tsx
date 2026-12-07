@@ -598,7 +598,7 @@ export const LoginPage = () => {
                   Quên mật khẩu
                 </h2>
                 <p className="mt-2 text-xs sm:text-sm text-[#7A6D60]">
-                  Nhập mã trung tâm và email đã đăng ký. Hệ thống sẽ gửi liên kết xác nhận để bạn đăng nhập và đặt lại mật khẩu mới.
+                  Nhập mã trung tâm và email đã đăng ký. Hệ thống sẽ gửi liên kết để bạn tự đặt mật khẩu mới.
                 </p>
               </div>
 

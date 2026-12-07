@@ -28,10 +28,8 @@ export const requestPasswordRecovery = async (
   return response.data.data;
 };
 
-export const confirmPasswordRecovery = async (token: string): Promise<void> => {
-  const response = await publicTransport.post<LoginResponse>("/auth/password-recovery/confirm", { token });
-  const { accessToken, user } = response.data.data;
-  useAuthStore.getState().setSession(accessToken, user);
+export const confirmPasswordRecovery = async (token: string, newPassword: string, confirmPassword: string): Promise<void> => {
+  await publicTransport.post("/auth/password-recovery/confirm", { token, newPassword, confirmPassword });
 };
 
 export const refreshSession = async (): Promise<void> => {

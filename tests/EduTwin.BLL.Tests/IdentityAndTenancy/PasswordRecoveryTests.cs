@@ -50,54 +50,26 @@ public sealed class PasswordRecoveryTests
         var token = ExtractTokenFromBody(sent.PlainTextBody);
         Assert.False(string.IsNullOrWhiteSpace(token));
 
-        // 2. Confirm link -> signs user in with MustChangePassword + PasswordRecovery, bumps AuthVersion, revokes old tokens
-        var confirmResult = await fixture.Service.ConfirmRecoveryAsync(
-            new ConfirmPasswordRecoveryRequest { Token = token },
-            "127.0.0.1",
-            "trace-confirm",
-            CancellationToken.None);
-
-        Assert.True(confirmResult.IsSuccess);
-        Assert.NotNull(confirmResult.Data);
-        Assert.True(confirmResult.Data!.User.MustChangePassword);
-        Assert.True(confirmResult.Data.User.PasswordRecovery);
-        Assert.Equal(2u, confirmResult.Data.User.AuthorizationVersion);
-        Assert.True(fixture.JwtGenerator.IssuedRecoveryToken);
-
+        var request = new ConfirmPasswordRecoveryRequest { Token = token };
+        var originalUser = await fixture.DbContext.Users.SingleAsync(u => u.UserId == fixture.UserId);
+        var originalHash = originalUser.PasswordHash;
+        var incomplete = await fixture.Service.ConfirmRecoveryAsync(request, null, "trace-incomplete");
+        Assert.False(incomplete.IsSuccess);
+        request.NewPassword = "NewSecurePassword123!";
+        request.ConfirmPassword = "DifferentPassword123!";
+        Assert.False((await fixture.Service.ConfirmRecoveryAsync(request, null, "trace-mismatch")).IsSuccess);
+        Assert.Equal(originalHash, originalUser.PasswordHash);
+        Assert.False(originalUser.MustChangePassword);
         var oldToken = await fixture.DbContext.RefreshTokens.SingleAsync(t => t.TokenHash == "old-active-hash");
-        Assert.NotNull(oldToken.RevokedAt);
-
-        // 3. Single-use enforcement: replaying the same token MUST fail
-        var replayResult = await fixture.Service.ConfirmRecoveryAsync(
-            new ConfirmPasswordRecoveryRequest { Token = token },
-            "127.0.0.1",
-            "trace-replay",
-            CancellationToken.None);
-
-        Assert.False(replayResult.IsSuccess);
-        Assert.Equal(ErrorCodes.ValidationFailed, replayResult.ErrorCode);
-
-        // 4. Complete password reset without old password (requires recovery session flag)
-        fixture.SetAuthenticatedCaller(fixture.CenterId, fixture.UserId, nameof(UserRole.Student), authVersion: 2);
-
-        var deniedNonRecovery = await fixture.Service.CompleteRecoveryPasswordAsync(
-            new CompletePasswordRecoveryRequest { NewPassword = "NewSecurePassword123!", ConfirmPassword = "NewSecurePassword123!" },
-            isRecoverySession: false,
-            "trace-denied",
-            CancellationToken.None);
-        Assert.False(deniedNonRecovery.IsSuccess);
-        Assert.Equal(403, deniedNonRecovery.StatusCode);
-
-        var completeResult = await fixture.Service.CompleteRecoveryPasswordAsync(
-            new CompletePasswordRecoveryRequest { NewPassword = "NewSecurePassword123!", ConfirmPassword = "NewSecurePassword123!" },
-            isRecoverySession: true,
-            "trace-complete",
-            CancellationToken.None);
-
-        Assert.True(completeResult.IsSuccess);
+        Assert.Null(oldToken.RevokedAt);
+        Assert.Equal(1u, (await fixture.DbContext.Users.SingleAsync(u => u.UserId == fixture.UserId)).AuthVersion);
+        request.NewPassword = request.ConfirmPassword = "NewSecurePassword123!";
+        Assert.True((await fixture.Service.ConfirmRecoveryAsync(request, null, "trace-complete")).IsSuccess);
+        Assert.False(fixture.JwtGenerator.IssuedRecoveryToken);
+        Assert.False((await fixture.Service.ConfirmRecoveryAsync(request, null, "trace-replay")).IsSuccess);
         var updatedUser = await fixture.DbContext.Users.SingleAsync(u => u.UserId == fixture.UserId);
         Assert.False(updatedUser.MustChangePassword);
-        Assert.Equal(3u, updatedUser.AuthVersion);
+        Assert.Equal(2u, updatedUser.AuthVersion);
         Assert.Equal(
             PasswordVerificationResult.Success,
             fixture.PasswordHasher.VerifyHashedPassword(updatedUser, updatedUser.PasswordHash, "NewSecurePassword123!"));

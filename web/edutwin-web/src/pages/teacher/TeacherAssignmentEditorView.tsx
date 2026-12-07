@@ -162,6 +162,7 @@ export function TeacherAssignmentEditorView() {
   // Question Selector filter & page
   const [questionPage, setQuestionPage] = useState(1);
   const [questionDifficulty, setQuestionDifficulty] = useState<number | "">("");
+  const [questionType, setQuestionType] = useState<GetAssignableQuestionsParams["type"]>();
   const [manualQuestionTopicId, setQuestionTopicId] = useState<string>("");
   const [topicContextNotice, setTopicContextNotice] = useState("");
   const [questionGradeFilter, setQuestionGradeFilter] = useState<number | "">(!isEditing ? readKnowledgeScope(searchParams).gradeLevel ?? "" : "");
@@ -294,6 +295,7 @@ export function TeacherAssignmentEditorView() {
           page: questionPage,
           pageSize: 10,
           difficulty: questionDifficulty !== "" ? Number(questionDifficulty) : undefined,
+          type: questionType,
         }
       : undefined;
   const questionsQuery = useQuery({
@@ -1121,6 +1123,16 @@ export function TeacherAssignmentEditorView() {
                 </div>
 
                 {/* Difficulty Filter */}
+                <label className="flex items-center gap-2 text-xs text-[var(--th-text-secondary)]">
+                  Dạng câu hỏi:
+                  <select className="th-select text-xs py-1" value={questionType ?? ""}
+                    onChange={e => { setQuestionType((e.target.value || undefined) as typeof questionType); setQuestionPage(1); }}>
+                    <option value="">Tất cả dạng</option>
+                    <option value="MultipleChoice">Trắc nghiệm</option>
+                    <option value="Essay">Tự luận</option>
+                    <option value="ShortAnswer">Trả lời ngắn</option>
+                  </select>
+                </label>
                 <div className="flex items-center gap-2">
                   <label htmlFor="teacher-q-diff-filter" className="text-xs text-[var(--th-text-secondary)] whitespace-nowrap">
                     Lọc độ khó:

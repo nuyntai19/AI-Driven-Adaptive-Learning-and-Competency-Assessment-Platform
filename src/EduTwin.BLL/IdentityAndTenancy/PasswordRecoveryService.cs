@@ -31,7 +31,7 @@ public interface IPasswordRecoveryService
         string traceId,
         CancellationToken cancellationToken = default);
 
-    Task<LoginResult> ConfirmRecoveryAsync(
+    Task<PasswordRecoveryActionResult> ConfirmRecoveryAsync(
         ConfirmPasswordRecoveryRequest request,
         string? clientIp,
         string traceId,
@@ -197,16 +197,20 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
         return new(true, 200, null, GenericRequestSuccessMessage);
     }
 
-    public async Task<LoginResult> ConfirmRecoveryAsync(
+    public async Task<PasswordRecoveryActionResult> ConfirmRecoveryAsync(
         ConfirmPasswordRecoveryRequest request,
         string? clientIp,
         string traceId,
         CancellationToken cancellationToken = default)
     {
-        var token = request?.Token?.Trim();
+        if (string.IsNullOrWhiteSpace(request?.NewPassword) || request.NewPassword.Length is < 12 or > 200 ||
+            request.NewPassword != request.ConfirmPassword)
+            return new(false, 400, ErrorCodes.ValidationFailed, "Mật khẩu cần từ 12 đến 200 ký tự và hai lần nhập phải khớp.");
+
+        var token = request.Token?.Trim();
         if (string.IsNullOrWhiteSpace(token))
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.ValidationFailed };
+            return new(false, 400, ErrorCodes.ValidationFailed, "Liên kết không hợp lệ, đã dùng hoặc đã hết hạn.");
         }
 
         var payload = _tokenProtector.Unprotect(token);
@@ -215,7 +219,7 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
             payload.UserId == Guid.Empty ||
             payload.CenterId == AuthorizationBootstrapper.ReservedPlatformCenterId)
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.ValidationFailed };
+            return new(false, 400, ErrorCodes.ValidationFailed, "Liên kết không hợp lệ, đã dùng hoặc đã hết hạn.");
         }
 
         var center = await _dbContext.Centers
@@ -227,12 +231,12 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
 
         if (center is null)
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.ValidationFailed };
+            return new(false, 400, ErrorCodes.ValidationFailed, "Liên kết không hợp lệ, đã dùng hoặc đã hết hạn.");
         }
 
         if (center.Status != CenterStatus.Active)
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.AuthUserDisabled };
+            return new(false, 403, ErrorCodes.AuthUserDisabled, "Tài khoản hoặc trung tâm không khả dụng.");
         }
 
         using var scope = _scopeFactory.BeginScope(center.CenterId);
@@ -247,12 +251,12 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
 
         if (user is null)
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.ValidationFailed };
+            return new(false, 400, ErrorCodes.ValidationFailed, "Liên kết không hợp lệ, đã dùng hoặc đã hết hạn.");
         }
 
         if (user.Status != UserStatus.Active)
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.AuthUserDisabled };
+            return new(false, 403, ErrorCodes.AuthUserDisabled, "Tài khoản hoặc trung tâm không khả dụng.");
         }
 
         // Single-use & binding enforcement: confirming bumps AuthVersion, invalidating any replay.
@@ -261,7 +265,7 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
                 Encoding.UTF8.GetBytes(ComputePasswordHashFingerprint(user.PasswordHash)),
                 Encoding.UTF8.GetBytes(payload.PasswordHashFingerprint)))
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.ValidationFailed };
+            return new(false, 400, ErrorCodes.ValidationFailed, "Liên kết không hợp lệ, đã dùng hoặc đã hết hạn.");
         }
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -278,24 +282,10 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
 
         user.AuthVersion++;
         user.RowVersion++;
-        user.MustChangePassword = true;
-        user.LastLoginAt = now;
+        user.MustChangePassword = false;
+        user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
         user.UpdatedAt = now;
         user.UpdatedBy = user.UserId;
-
-        var rawRefreshToken = _refreshTokenCodec.GenerateRawToken();
-        var refreshTokenHash = _refreshTokenCodec.HashToken(rawRefreshToken);
-        var refreshToken = new RefreshToken
-        {
-            UserId = user.UserId,
-            TokenHash = refreshTokenHash,
-            ExpiresAt = now.AddMinutes(15),
-            CenterId = center.CenterId,
-            CreatedAt = now,
-            CreatedBy = user.UserId,
-            CreatedByIp = clientIp
-        };
-        _dbContext.RefreshTokens.Add(refreshToken);
 
         _dbContext.AuthorizationAuditLogs.Add(new AuthorizationAuditLog
         {
@@ -305,17 +295,14 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
             TargetUserId = null,
             TargetType = "User",
             TargetId = user.UserId.ToString("D"),
-            ActionType = "PasswordRecoveryConfirmed",
+            ActionType = $"{user.RoleName}PasswordRecovered",
             BeforeData = null,
             AfterData = JsonSerializer.Serialize(new { AuthVersion = user.AuthVersion, RevokedTokenCount = activeTokens.Count }),
-            Reason = "Account owner confirmed password recovery email link and entered forced password reset session.",
+            Reason = "Account owner completed password reset via email link.",
             TraceId = string.IsNullOrWhiteSpace(traceId) ? Guid.NewGuid().ToString("N") : traceId,
             CreatedAt = now,
             CreatedBy = user.UserId
         });
-
-        var authorization = await _authorizationSnapshotReader.ReadForUserAsync(user.UserId, cancellationToken);
-        var accessToken = _jwtTokenGenerator.GeneratePasswordRecoveryToken(user, center.CenterId);
 
         await using var transaction = _dbContext.Database.IsRelational()
             ? await _dbContext.Database.BeginTransactionAsync(cancellationToken)
@@ -331,34 +318,10 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return new LoginResult { IsSuccess = false, ErrorCode = ErrorCodes.ValidationFailed };
+            return new(false, 400, ErrorCodes.ValidationFailed, "Liên kết không hợp lệ, đã dùng hoặc đã hết hạn.");
         }
 
-        return new LoginResult
-        {
-            IsSuccess = true,
-            Data = new LoginDataDto
-            {
-                AccessToken = accessToken,
-                User = new UserDto
-                {
-                    UserId = user.UserId.ToString("D").ToLowerInvariant(),
-                    CenterId = center.CenterId.ToString("D").ToLowerInvariant(),
-                    CenterName = center.CenterName,
-                    Username = user.Username,
-                    DisplayName = user.DisplayName,
-                    AccountType = user.RoleName.ToString(),
-                    Role = user.RoleName.ToString(),
-                    Roles = authorization.Roles,
-                    MustChangePassword = true,
-                    PasswordRecovery = true,
-                    Permissions = authorization.Permissions,
-                    AuthorizationVersion = user.AuthVersion
-                }
-            },
-            RawRefreshToken = rawRefreshToken,
-            RefreshTokenExpiresAt = refreshToken.ExpiresAt
-        };
+        return new(true, 200, null, "Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
     }
 
     public async Task<PasswordRecoveryActionResult> CompleteRecoveryPasswordAsync(
@@ -492,7 +455,7 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
         var plainText =
             $"Xin chào {displayName},\n\n" +
             $"Hệ thống EduTwin vừa nhận được yêu cầu khôi phục mật khẩu cho tài khoản '{username}' tại trung tâm '{centerName}'.\n\n" +
-            $"Nhấn vào liên kết dưới đây để xác nhận, đăng nhập vào hệ thống và đặt lại mật khẩu mới (có hiệu lực trong 15 phút, chỉ dùng 1 lần):\n" +
+            $"Mở liên kết dưới đây để đặt mật khẩu mới. Liên kết có hiệu lực trong 15 phút và chỉ hết hiệu lực trước hạn khi bạn đổi mật khẩu thành công hoặc thông tin bảo mật thay đổi:\n" +
             $"{confirmUrl}\n\n" +
             "Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email này. Mật khẩu hiện tại của bạn vẫn được giữ nguyên.";
 
@@ -508,11 +471,11 @@ public sealed class PasswordRecoveryService : IPasswordRecoveryService
                   Chúng tôi vừa nhận được yêu cầu khôi phục mật khẩu cho tài khoản <code>{safeUsername}</code> thuộc trung tâm <strong>{safeCenter}</strong>.
                 </p>
                 <p style="margin:0 0 20px;line-height:1.6;font-size:14px;">
-                  Nhấn vào nút bên dưới để xác nhận và đăng nhập vào hệ thống nhằm đặt lại mật khẩu mới:
+                  Nhấn vào nút bên dưới để mở biểu mẫu đặt mật khẩu mới:
                 </p>
                 <div style="text-align:center;margin:24px 0;">
                   <a href="{safeUrl}" style="display:inline-block;padding:12px 24px;background:#cb1c01;color:#ffffff;text-decoration:none;border-radius:999px;font-weight:700;font-size:14px;">
-                    Xác nhận &amp; Đăng nhập đổi mật khẩu
+                    Đặt mật khẩu mới
                   </a>
                 </div>
                 <p style="margin:0 0 8px;font-size:12px;color:#7a6d60;line-height:1.5;">

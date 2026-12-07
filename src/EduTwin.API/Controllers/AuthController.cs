@@ -173,48 +173,9 @@ public class AuthController : ControllerBase
     {
         var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
         var result = await recoveryService.ConfirmRecoveryAsync(request, clientIp, HttpContext.TraceIdentifier, cancellationToken);
-
         if (!result.IsSuccess)
-        {
-            if (result.ErrorCode == ErrorCodes.AuthUserDisabled)
-            {
-                return Problem(
-                    type: "https://edutwin.local/problems/auth-user-disabled",
-                    title: "Tài khoản không khả dụng",
-                    statusCode: StatusCodes.Status403Forbidden,
-                    detail: "Tài khoản hoặc trung tâm hiện không khả dụng.",
-                    instance: HttpContext.Request.Path,
-                    extensions: new System.Collections.Generic.Dictionary<string, object?>
-                    {
-                        { "errorCode", ErrorCodes.AuthUserDisabled },
-                        { "traceId", HttpContext.TraceIdentifier }
-                    });
-            }
-
-            return Problem(
-                type: "https://edutwin.local/problems/password-recovery-invalid",
-                title: "Liên kết xác nhận không hợp lệ",
-                statusCode: StatusCodes.Status400BadRequest,
-                detail: "Liên kết xác nhận không hợp lệ, đã được sử dụng hoặc đã hết hạn. Vui lòng yêu cầu gửi lại.",
-                instance: HttpContext.Request.Path,
-                extensions: new System.Collections.Generic.Dictionary<string, object?>
-                {
-                    { "errorCode", ErrorCodes.ValidationFailed },
-                    { "traceId", HttpContext.TraceIdentifier }
-                });
-        }
-
-        AppendRefreshCookie(result.RawRefreshToken!, result.RefreshTokenExpiresAt);
-
-        return Ok(new LoginResponse
-        {
-            Data = result.Data!,
-            Meta = new MetaDto
-            {
-                TraceId = HttpContext.TraceIdentifier,
-                Timestamp = _timeProvider.GetUtcNow().UtcDateTime
-            }
-        });
+            return Problem(statusCode: result.StatusCode, detail: result.Message);
+        return Ok(new { data = new { success = true, message = result.Message } });
     }
 
     [HttpPost("refresh")]
