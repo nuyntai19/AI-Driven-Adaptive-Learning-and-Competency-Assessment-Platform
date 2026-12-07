@@ -13,6 +13,12 @@ public static class LearningPracticeScoring
         if (attempt == null || attempt.Skipped) return false;
         if (analysis?.OverrideIsCorrect is bool reviewed) return reviewed;
         if (attempt.IsCorrect is bool graded) return graded;
-        return ReasoningEvidencePolicy.HasText(attempt.FinalAnswer) ? null : false;
+        if (!ReasoningEvidencePolicy.HasText(attempt.FinalAnswer)) return false;
+        // Practice must not wait forever for the numeric parser after a validated
+        // AI analysis has resolved the answer. This projection leaves the stored
+        // deterministic grade and teacher authority unchanged; uncertainty stays unknown.
+        if (analysis is { IsFallback: false, AnswerAssessment: "Correct" }) return true;
+        if (analysis is { IsFallback: false, AnswerAssessment: "Incorrect" }) return false;
+        return null;
     }
 }

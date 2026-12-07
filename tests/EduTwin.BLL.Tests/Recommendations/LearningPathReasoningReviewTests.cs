@@ -9,6 +9,37 @@ namespace EduTwin.BLL.Tests.Recommendations;
 
 public sealed class LearningPathReasoningReviewTests
 {
+    [Theory]
+    [InlineData("Incorrect", 0, 0)]
+    [InlineData("Correct", 4, 6.7)]
+    public async Task CompletedAiVerdicts_ResolveFourUnparseableAnswers_WithoutChangingStoredGrades(string verdict, int correct, double score)
+    {
+        using var f = new LearningPathV4Fixture();
+        var run = await Complete(f, (_, _) => (false, "Nội dung bài làm cần được đối chiếu.", 20m));
+        var attempts = await f.Db.Attempts.OrderBy(a => a.AttemptId).ToListAsync();
+        var analyses = await f.Db.ReasoningAnalyses.ToListAsync();
+        for (var index = 0; index < attempts.Count; index++)
+        {
+            var attempt = attempts[index];
+            attempt.IsCorrect = index < 4 ? null : false;
+            attempt.AwardedScore = index < 4 ? null : 0m;
+            attempt.FinalAnswer = index < 4 ? "21\\text{ m}" : "-2";
+            attempt.Status = index < 4 ? AttemptStatus.NeedsTeacherReview : AttemptStatus.Completed;
+            var analysis = analyses.Single(a => a.AttemptId == attempt.AttemptId);
+            analysis.AnswerAssessment = verdict;
+            analysis.SuggestedScore = 0m; // Answer correctness is not inferred from combined points.
+        }
+        await f.Db.SaveChangesAsync();
+        var result = await f.Evaluator.EvaluateMissionRunAsync(f.Center, f.Student, run.SessionRunId);
+        Assert.Equal("ActivityOnlyCompleted", result.Outcome);
+        Assert.Equal(6u, result.TotalQuestions);
+        Assert.Equal((uint)correct, result.CorrectQuestions);
+        Assert.Equal(0u, result.UnresolvedQuestions);
+        Assert.Equal((decimal)score, result.OverallScore);
+        Assert.NotNull(result.PracticeAccuracy);
+        Assert.All(attempts.Take(4), a => { Assert.Null(a.IsCorrect); Assert.Null(a.AwardedScore); });
+    }
+
     [Fact]
     public async Task CorrectChoicesWithoutRequiredReasoning_KeepAnswerPoints_ButCombinedAiScoreIsZero()
     {
