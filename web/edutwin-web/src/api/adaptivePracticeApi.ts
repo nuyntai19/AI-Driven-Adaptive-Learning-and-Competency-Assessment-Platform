@@ -115,6 +115,13 @@ export const adaptivePracticeApi = {
     return response.data;
   },
 
+  reviewMethod: async (sessionId: string, itemId: string, signal: AbortSignal) => {
+    const response = await httpClient.post<{ comment: string | null }>(
+      `/adaptive-practice/sessions/${sessionId}/items/${itemId}/review`, null, { signal }
+    );
+    return response.data;
+  },
+
   submitAnswer: async (
     sessionId: string,
     request: SubmitAdaptivePracticeAnswerRequest

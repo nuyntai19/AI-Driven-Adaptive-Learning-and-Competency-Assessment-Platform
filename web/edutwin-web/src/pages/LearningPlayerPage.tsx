@@ -53,7 +53,7 @@ import { MathFormulaPreview } from "../components/math/MathFormulaPreview";
 import { type VisualMathFieldRef } from "../components/math/VisualMathField";
 import { RichMathText } from "../components/math/RichMathText";
 import { QuestionImage } from "../components/QuestionImage";
-import { deriveFinalAnswer, normalizeFinalAnswer } from "../utils/finalAnswer";
+import { deriveFinalAnswer, mayReplaceSuggestedAnswer, normalizeFinalAnswer } from "../utils/finalAnswer";
 import { answerReasoningPlaceholder, answerWorkPlaceholder, usesMathInput } from "../utils/answerPlaceholders";
 import { WorkToolbar } from "../components/learning/WorkToolbar";
 import { useQuestionBookmarks } from "../utils/useQuestionBookmarks";
@@ -270,6 +270,9 @@ const PracticePlayerPage = () => {
   const focusedStepIndexRef = useRef<number | null>(null);
   const [stepFocusRequest, setStepFocusRequest] = useState<number | null>(null);
   const [finalStepOverride, setFinalStepOverride] = useState<{ qId: string; index: number } | null>(null);
+  // Remember only suggestions generated in this editing session. A restored
+  // non-empty draft or a manually edited value must not be replaced by OCR.
+  const autoSuggestions = useRef(new Map<string, string | null>());
   // Local mirror of the step list for the current question. Steps are derived
   // from reasoningText (one step per line), but an all-empty step list encodes
   // to the same "" as no steps at all — the mirror keeps a freshly added empty
@@ -1744,7 +1747,6 @@ const PracticePlayerPage = () => {
   // The answer a marked step stands for; an essay is always submitted whole.
   const answerFromStep = (step: string, work: string) =>
     question?.questionType === "Essay" ? work.trim()
-      : !mathToolsEnabled ? deriveFinalAnswer(work, question?.questionType, question?.answerEvaluationMode, true)
       : normalizeFinalAnswer(step, question?.answerEvaluationMode);
 
   // 1-Click insertion from Casio or Toolbar
@@ -1883,6 +1885,8 @@ const PracticePlayerPage = () => {
   // nhật: nếu các bước do lần quét trước tạo ra vẫn còn nguyên (học sinh
   // chưa sửa tay), thay thế đúng khối đó bằng bản quét mới; nếu đã sửa tay
   // thì nối thêm ở cuối để không ghi đè bài sửa của học sinh.
+  const answerKey = JSON.stringify([assignmentDraftKey, question?.questionId]);
+  const maySuggest = () => mayReplaceSuggestedAnswer(finalAnswer, autoSuggestions.current.get(answerKey));
   const applyTranscribedText = (text: string): boolean => {
     if (!text.trim()) {
       setHandwritingTranscribeError("Không đọc được chữ viết trong ảnh. Hãy viết rõ hơn hoặc gõ trực tiếp vào các bước giải bên dưới.");
@@ -1913,9 +1917,10 @@ const PracticePlayerPage = () => {
     setTranscribedBlock({ qId, start: blockStart, lines: newLines });
     // Câu tự luận/ngắn: bước cuối của bản chép là đáp án cuối (học sinh có
     // thể đổi dấu chọn sang bước khác). Trắc nghiệm giữ nguyên lựa chọn.
-    if (question?.questionType !== "MultipleChoice") {
+    if (question?.questionType !== "MultipleChoice" && (question?.questionType !== "ShortAnswer" || maySuggest())) {
       const conclusionIndex = blockStart + newLines.length - 1;
       const conclusion = answerFromStep(nextSteps[conclusionIndex] ?? "", merged);
+      if (question?.questionType === "ShortAnswer") autoSuggestions.current.set(answerKey, conclusion);
       if (conclusion !== finalAnswer) handleAnswerChange(conclusion, "");
       persistCurrentAnswer(conclusion, merged, "");
       setFinalStepOverride({ qId, index: conclusionIndex });
@@ -1926,6 +1931,11 @@ const PracticePlayerPage = () => {
     return true;
   };
 
+  // OCR may finish after a student changes their final answer or switches questions.
+  const finishScan = (text: string) => {
+    const target = latestScanTarget.current;
+    if (target.key === answerKey && !target.locked) target.apply(text);
+  };
   // Nhận dạng chữ viết: chép nét vẽ HIỆN TẠI trên bảng thành các bước giải.
   // Đây chỉ là bản chép gợi ý — học sinh kiểm tra, sửa lại rồi mới nộp,
   // đúng nguyên tắc "AI chép, học sinh xác nhận" của luồng viết tay.
@@ -1950,7 +1960,7 @@ const PracticePlayerPage = () => {
         return;
       }
       const text = await transcribeHandwriting(imageDataUrl);
-      applyTranscribedText(text);
+      finishScan(text);
     } catch (error) {
       const errObj = error as { response?: { data?: { detail?: string } }; message?: string };
       setHandwritingTranscribeError(errObj?.response?.data?.detail || "Không thể nhận dạng chữ viết lúc này. Hãy thử lại hoặc gõ trực tiếp vào các bước giải bên dưới.");
@@ -1970,7 +1980,7 @@ const PracticePlayerPage = () => {
       const { blob, dataUrl } = await readScratchpadPhoto(file);
       handleAttachSnapshot(blob, dataUrl);
       const text = await transcribeHandwriting(dataUrl);
-      applyTranscribedText(text);
+      finishScan(text);
     } catch (error) {
       const errObj = error as { response?: { data?: { detail?: string } }; message?: string };
       setHandwritingTranscribeError(errObj?.response?.data?.detail || (error instanceof Error ? error.message : "Không thể xử lý ảnh lúc này. Hãy thử lại."));
@@ -1987,7 +1997,7 @@ const PracticePlayerPage = () => {
     setHandwritingTranscribeNotice(null);
     try {
       const text = await transcribeHandwriting(attachedSnapshotDataUrl);
-      applyTranscribedText(text);
+      finishScan(text);
     } catch (error) {
       const errObj = error as { response?: { data?: { detail?: string } }; message?: string };
       setHandwritingTranscribeError(errObj?.response?.data?.detail || "Không thể nhận dạng chữ viết lúc này. Hãy thử lại.");
@@ -2538,6 +2548,8 @@ const PracticePlayerPage = () => {
   // cách hiển thị bài đã nộp.
   const isMcqQuestion = question?.questionType === "MultipleChoice";
   const boardFlowActive = inputMode === "draw" && !isReadOnly;
+  const latestScanTarget = useRef({ key: answerKey, apply: applyTranscribedText, locked: isReadOnly });
+  latestScanTarget.current = { key: answerKey, apply: applyTranscribedText, locked: isReadOnly };
   const photoFlowActive = inputMode === "photo" && !isReadOnly;
   const stepsFlowActive = boardFlowActive || photoFlowActive;
   // Work saved before the single box existed may hold only an answer.
@@ -2563,7 +2575,7 @@ const PracticePlayerPage = () => {
       finalStepOverride &&
       finalStepOverride.qId === String(question?.questionId) &&
       finalStepOverride.index < solutionSteps.length &&
-      solutionSteps[finalStepOverride.index] === finalAnswer
+      finalStepOverride.index >= 0
     ) {
       return finalStepOverride.index;
     }
@@ -2582,8 +2594,9 @@ const PracticePlayerPage = () => {
     setStepsMirror({ qId: String(question?.questionId ?? ""), steps: nextSteps });
     const joined = nextSteps.join("\n");
     handleReasoningChange(joined);
-    if (!isMcqQuestion) {
+    if (!isMcqQuestion && (question?.questionType !== "ShortAnswer" || maySuggest())) {
       const conclusion = nextSteps.length === 0 ? "" : answerFromStep(nextSteps[Math.min(markerIndex, nextSteps.length - 1)] ?? "", joined);
+      if (question?.questionType === "ShortAnswer") autoSuggestions.current.set(answerKey, conclusion);
       if (conclusion !== finalAnswer) handleAnswerChange(conclusion, "");
       persistCurrentAnswer(conclusion, joined, "");
       setFinalStepOverride({
@@ -2625,7 +2638,9 @@ const PracticePlayerPage = () => {
   };
 
   const handleStepMarkFinal = (index: number) => {
-    commitSteps(solutionSteps, index);
+    autoSuggestions.current.set(answerKey, null);
+    handleAnswerChange(normalizeFinalAnswer(solutionSteps[index], question?.answerEvaluationMode), "");
+    setFinalStepOverride({ qId: String(question?.questionId ?? ""), index });
   };
 
   // Casio/graph results are inserted into the step being edited (or the last
@@ -3098,6 +3113,7 @@ const PracticePlayerPage = () => {
       {handwritingTranscribeError && (
         <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
           {handwritingTranscribeError}
+          <button type="button" className="ml-2 underline" onClick={() => setInputMode("keyboard")}>Tiếp tục nhập tay</button>
         </p>
       )}
     </>
@@ -3163,7 +3179,9 @@ const PracticePlayerPage = () => {
         )}
         {solutionSteps.map((step, i) => {
           // Language subjects grade every line, so no single step is "the answer".
-          const isFinalStep = withFinalMarker && mathToolsEnabled && i === finalStepIndex;
+          const isFinalStep = withFinalMarker && question?.questionType === "ShortAnswer" &&
+            finalStepOverride?.qId === String(question.questionId) && i === finalStepOverride.index &&
+            normalizeFinalAnswer(step, question.answerEvaluationMode) === finalAnswer;
           return (
             <div
               key={i}
@@ -3218,21 +3236,16 @@ const PracticePlayerPage = () => {
                   className="flex-1 min-w-0 resize-none bg-transparent outline-none text-sm leading-relaxed text-slate-800 dark:text-slate-100 placeholder:text-slate-400 py-1"
                 />
               )}
-              {withFinalMarker && mathToolsEnabled &&
-                (isFinalStep ? (
-                  <span className="shrink-0 mt-1 px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wide">
-                    Đáp án cuối
-                  </span>
-                ) : (
+              {withFinalMarker && question?.questionType === "ShortAnswer" && (
                   <button
                     type="button"
                     onClick={() => handleStepMarkFinal(i)}
                     className="shrink-0 mt-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 text-[10px] font-bold uppercase tracking-wide hover:border-emerald-500 hover:text-emerald-600 cursor-pointer"
                     title="Dùng bước này làm đáp án cuối"
                   >
-                    Đáp án cuối?
+                    Dùng dòng này
                   </button>
-                ))}
+                )}
               <button
                 type="button"
                 onClick={() => handleStepDelete(i)}
@@ -3252,6 +3265,13 @@ const PracticePlayerPage = () => {
         >
           + Thêm bước
         </button>
+        {withFinalMarker && question?.questionType === "Essay" && <p className="text-sm">Toàn bộ các bước bên trên sẽ được nộp.</p>}
+        {withFinalMarker && question?.questionType === "ShortAnswer" && (
+          <label className="block text-sm font-semibold">Đáp án sẽ nộp
+            <input className="mt-1 block w-full rounded-lg border p-2 dark:bg-slate-900" value={finalAnswer}
+              onChange={e => { autoSuggestions.current.set(answerKey, null); setFinalStepOverride(null); handleAnswerChange(e.target.value, ""); }} />
+          </label>
+        )}
     </div>
   );
 

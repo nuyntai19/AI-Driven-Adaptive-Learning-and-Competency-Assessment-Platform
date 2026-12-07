@@ -30,6 +30,16 @@ const { RichMathText } = await import(`data:text/javascript;base64,${Buffer.from
 
 const answer = String.raw`(\frac{x^2}{2})\cdot\ln(x)-\frac{x^2}{4}+C`;
 
+test("adaptive AI review renders Viete fraction and subscripts as math", () => {
+  const content = String.raw`Áp dụng Vi-ét: $x_1x_2 = \frac{c}{a}$.`;
+  const output = renderToStaticMarkup(React.createElement(RichMathText, { text: content }));
+  assert.match(output, /<mfrac>/);
+  assert.match(output, /<msub>/);
+  assert.doesNotMatch(output, /katex-error/);
+  const page = read("../src/pages/AdaptivePracticeSessionPage.tsx");
+  assert.match(page, /<RichMathText text=\{review\.isError/);
+});
+
 test("bank prose renders a fraction inside cosine without swallowing its closing delimiter", () => {
   for (const d of [3, 4]) {
     const content = "Khoảng cách giữa hai đỉnh liên tiếp của đồ thị y=cos(x/" + d + ") bằng bao nhiêu lần π?";

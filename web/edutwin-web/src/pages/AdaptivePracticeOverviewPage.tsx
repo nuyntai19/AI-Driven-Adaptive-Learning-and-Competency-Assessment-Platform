@@ -455,7 +455,7 @@ export const AdaptivePracticeOverviewPage: React.FC = () => {
                   <dd className="text-2xl font-extrabold [font-family:var(--student-font-display)]">{history.length}</dd>
                 </div>
                 <div className="flex flex-col-reverse rounded-2xl bg-[var(--student-surface-subtle)] p-3">
-                  <dt className="text-xs text-[var(--student-muted)]">câu trả lời đúng</dt>
+                  <dt className="text-xs text-[var(--student-muted)]">câu đúng · Chấm theo đáp án</dt>
                   <dd className="text-2xl font-extrabold [font-family:var(--student-font-display)]">{recentAccuracy == null ? "–" : `${recentAccuracy}%`}</dd>
                 </div>
               </dl>

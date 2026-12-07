@@ -64,6 +64,13 @@ export const AdaptivePracticeSessionPage: React.FC = () => {
   const [hintLoading, setHintLoading] = useState<boolean>(false);
   const [isHintOpen, setIsHintOpen] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<AdaptivePracticeAnswerFeedback | null>(null);
+  const [reviewItem, setReviewItem] = useState<string | null>(null);
+  const review = useQuery({
+    queryKey: ["adaptive-method-review", sessionId, feedback ? reviewItem : null],
+    enabled: !!feedback && !!sessionId && !!reviewItem,
+    queryFn: ({ signal }) => adaptivePracticeApi.reviewMethod(sessionId!, reviewItem!, signal),
+    retry: false, staleTime: Infinity, refetchOnWindowFocus: false,
+  });
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [sessionTransition, setSessionTransition] = useState<"pause" | "resume" | null>(null);
   const [sessionActionError, setSessionActionError] = useState<string | null>(null);
@@ -189,7 +196,7 @@ export const AdaptivePracticeSessionPage: React.FC = () => {
       const finalAnswer = question.questionType === "MultipleChoice" && question.options.length > 0 ? selectedOption : derivedAnswer;
       const timeSpent = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      return await adaptivePracticeApi.submitAnswer(sessionId, {
+      const result = await adaptivePracticeApi.submitAnswer(sessionId, {
         clientSubmissionId: (submissionIdRef.current ??= crypto.randomUUID()),
         questionId: question.questionId,
         sessionItemId: question.sessionItemId,
@@ -197,11 +204,13 @@ export const AdaptivePracticeSessionPage: React.FC = () => {
         reasoningText: reasoningText || undefined,
         timeSpentSeconds: timeSpent,
       });
+      return { result, itemId: question.sessionItemId };
     },
     onSuccess: (data) => {
       if (data) {
         try { sessionStorage.removeItem(draftKey); } catch { /* Optional local storage. */ }
-        setFeedback(data);
+        setReviewItem(data.itemId);
+        setFeedback(data.result);
         queryClient.invalidateQueries({ queryKey: ["adaptive-practice", "session", sessionId] });
       }
     },
@@ -390,7 +399,7 @@ export const AdaptivePracticeSessionPage: React.FC = () => {
   const workEditor = (minHeight: string) => question && (
     <div className="space-y-2">
       <label htmlFor="work-text" className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
-        {inputMode === "keyboard" ? "Bài làm của bạn" : "Bài làm của bạn (kết quả quét, hãy kiểm tra lại)"}
+        {scanNotice && inputMode !== "keyboard" ? "Bài làm của bạn (kết quả quét, hãy kiểm tra lại)" : "Bài làm của bạn"}
       </label>
       <WorkTextBox
         math={mathInput}
@@ -535,6 +544,12 @@ export const AdaptivePracticeSessionPage: React.FC = () => {
                     <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
                       <RichMathText text={feedback.stepGuidance} />
                     </div>
+                    <aside aria-live="polite" className="rounded-xl border p-3 text-sm">
+                      <strong>Nhận xét cách làm · AI</strong>
+                      <div className="whitespace-pre-wrap leading-relaxed"><RichMathText text={review.isError ? "Chưa lấy được nhận xét AI. Kết quả đã lưu; bạn có thể tiếp tục."
+                        : !review.data ? "Đang lấy nhận xét. Bạn không cần chờ để tiếp tục."
+                        : review.data.comment || "Bạn chưa ghi cách làm để AI nhận xét."} /></div>
+                    </aside>
                     {feedback.misconceptionHypothesis && (
                       <p className="text-sm text-amber-700 dark:text-amber-400">{feedback.misconceptionHypothesis}</p>
                     )}
@@ -644,7 +659,9 @@ export const AdaptivePracticeSessionPage: React.FC = () => {
                   )}
 
                   {scanNotice && <p role="status" className="text-xs font-medium text-indigo-700 dark:text-indigo-300">{scanNotice}</p>}
-                  {scanError && <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{scanError}</p>}
+                  {scanError && <div role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{scanError}
+                    {inputMode !== "keyboard" && <button type="button" className="ml-2 underline" onClick={() => setInputMode("keyboard")}>Tiếp tục nhập tay</button>}
+                  </div>}
 
                   {!boardBeside && workEditor(inputMode === "keyboard" ? "clamp(220px, 42vh, 460px)" : "180px")}
                   {!boardBeside && actionBar}

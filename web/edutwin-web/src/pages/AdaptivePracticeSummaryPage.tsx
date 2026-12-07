@@ -110,7 +110,7 @@ export const AdaptivePracticeSummaryPage: React.FC = () => {
               {answered > 0 ? (
                 <>
                   <p className="mt-3 text-3xl font-bold tabular-nums text-slate-900 dark:text-white">
-                    {summary.correctCount}<span className="text-base font-medium text-slate-400"> / {answered} câu đúng</span>
+                    {summary.correctCount}<span className="text-base font-medium text-slate-400"> / {answered} câu đúng · Chấm theo đáp án</span>
                   </p>
                   <dl className="mt-3 divide-y divide-slate-100 text-sm dark:divide-slate-800">
                     <div className="flex justify-between py-2"><dt className="text-slate-600 dark:text-slate-400">Tỷ lệ chính xác</dt><dd className="font-semibold tabular-nums text-slate-900 dark:text-white">{accuracy}%</dd></div>

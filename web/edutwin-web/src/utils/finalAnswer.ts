@@ -76,6 +76,12 @@ export function deriveFinalAnswer(work: string, questionType?: string | null, ev
 
 const MATH_FUNCTION_NAMES = /^(?:sin|cos|tan|cot|ln|log|lim|max|min|arcsin|arccos|arctan)$/iu;
 
+/** null means the learner explicitly edited/picked the short answer, even if empty.
+ * undefined means no OCR suggestion is known (e.g. a reloaded draft). */
+export function mayReplaceSuggestedAnswer(answer: string, previous: string | null | undefined): boolean {
+  return previous !== null && (answer === "" || previous === answer);
+}
+
 /** False when the grader would not be able to read this answer, so the student can fix it before submitting. */
 export function isAnswerReadable(answer: string, evaluationMode?: string | null): boolean {
   if (!answer.trim()) return false;

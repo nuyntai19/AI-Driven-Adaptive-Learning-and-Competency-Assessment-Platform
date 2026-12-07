@@ -52,9 +52,25 @@ public sealed class HandwritingTranscriptionController(
         try
         {
             var text = await transcriptionService.TranscribeAsync(png, cancellationToken);
+            if (string.IsNullOrWhiteSpace(text.Replace("[không rõ]", "", StringComparison.OrdinalIgnoreCase)))
+                return UnprocessableEntity(CreateProblemDetails(422, "https://edutwin.local/problems/ocr-unreadable",
+                    "Ảnh không đọc được", "Không đọc được chữ trong ảnh. Hãy chụp rõ hơn hoặc tiếp tục nhập tay.",
+                    traceId, "HANDWRITING_UNREADABLE"));
             return Ok(new TranscribeHandwritingResponse(
                 new TranscribeHandwritingData(text),
                 new MetaDto { TraceId = traceId, Timestamp = timeProvider.GetUtcNow().UtcDateTime }));
+        }
+        catch (EduTwin.BLL.AssessmentAndReasoning.AI.AIAnalysisDeferredException ex)
+        {
+            var seconds = (long)Math.Ceiling(ex.RetryAfter.TotalSeconds);
+            var detail = "AI đang bận, ảnh này chưa được quét. Bài làm trước đó vẫn được giữ nguyên.";
+            if (seconds > 0)
+            {
+                Response.Headers["Retry-After"] = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                detail += $" Có thể thử lại sau {seconds} giây.";
+            }
+            return StatusCode(503, CreateProblemDetails(503, "https://edutwin.local/problems/ocr-busy",
+                "Dịch vụ nhận dạng đang bận", detail, traceId, "HANDWRITING_BUSY"));
         }
         catch (GeminiAdapterException ex) when (ex.ErrorCode == "AI_PROVIDER_CONFIGURATION_INVALID")
         {

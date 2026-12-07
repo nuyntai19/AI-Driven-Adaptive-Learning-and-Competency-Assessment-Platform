@@ -65,7 +65,24 @@ public sealed class HandwritingTranscriptionServiceTests
         Assert.False(HandwritingTranscriptionService.TryDecodePng(notPng, out _));
     }
 
-    private sealed class FakeClient(GeminiGenerateContentResult result) : IGeminiGenerateContentClient
+    [Theory]
+    [InlineData(true, 503, "HANDWRITING_BUSY")]
+    [InlineData(false, 422, "HANDWRITING_UNREADABLE")]
+    public async Task TranscriptionDistinguishesCapacityFromUnreadableImage(bool busy, int status, string code)
+    {
+        var service = new HandwritingTranscriptionService(new FakeClient(new("[không rõ]", null, null, null), busy),
+            Options.Create(new GeminiOptions { ApiKey = "test", Model = "test" }));
+        var controller = new EduTwin.API.Controllers.HandwritingTranscriptionController(service, TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<EduTwin.API.Controllers.HandwritingTranscriptionController>.Instance)
+        { ControllerContext = new() { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() } };
+        var response = await controller.Transcribe(new(Convert.ToBase64String(PngBytes)), default);
+        var result = Assert.IsAssignableFrom<Microsoft.AspNetCore.Mvc.ObjectResult>(response);
+        Assert.Equal(status, result.StatusCode);
+        Assert.Equal(code, Assert.IsType<Microsoft.AspNetCore.Mvc.ProblemDetails>(result.Value).Extensions["errorCode"]);
+        Assert.Equal(busy ? "5" : "", controller.Response.Headers["Retry-After"].ToString());
+    }
+
+    private sealed class FakeClient(GeminiGenerateContentResult result, bool busy = false) : IGeminiGenerateContentClient
     {
         public string? LastModel { get; private set; }
         public IReadOnlyList<GeminiInlineImagePart>? LastImages { get; private set; }
@@ -79,6 +96,7 @@ public sealed class HandwritingTranscriptionServiceTests
             GenerateContentConfig config, CancellationToken cancellationToken)
         {
             LastModel = model;
+            if (busy) throw new EduTwin.BLL.AssessmentAndReasoning.AI.AIAnalysisDeferredException(TimeSpan.FromSeconds(4.5));
             LastImages = images;
             return Task.FromResult(result);
         }

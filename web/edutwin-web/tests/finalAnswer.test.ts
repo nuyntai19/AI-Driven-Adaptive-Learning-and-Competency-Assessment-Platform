@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveFinalAnswer, isAnswerReadable, normalizeFinalAnswer } from "../src/utils/finalAnswer.ts";
+import { deriveFinalAnswer, isAnswerReadable, mayReplaceSuggestedAnswer, normalizeFinalAnswer } from "../src/utils/finalAnswer.ts";
+
+test("OCR suggests only into an empty or still automatically populated short answer", () => {
+  assert.equal(mayReplaceSuggestedAnswer("", undefined), true);
+  assert.equal(mayReplaceSuggestedAnswer("2", "2"), true);
+  assert.equal(mayReplaceSuggestedAnswer("3", "2"), false);
+  assert.equal(mayReplaceSuggestedAnswer("2", null), false);
+  assert.equal(mayReplaceSuggestedAnswer("", null), false);
+  assert.equal(mayReplaceSuggestedAnswer("3", undefined), false);
+});
 
 test("math answers are reduced to what the grader parses", () => {
   assert.equal(normalizeFinalAnswer("$\\frac{1}{2}$", "NumericRational"), "\\frac{1}{2}");
