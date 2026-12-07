@@ -167,7 +167,7 @@ public static class LearningPathFollowUp
                 foreach (var lesson in (await db.LearningPathSessions.Where(session => session.CenterId == run.CenterId && session.LearningPathId == path.LearningPathId &&
                     session.Status == LearningPathSessionStatus.NotStarted).ToListAsync(ct)).Where(session => unfinishedLessons.Contains(session.SessionId)))
                 { lesson.Status = LearningPathSessionStatus.Skipped; lesson.UpdatedAt = now; lesson.RowVersion++; }
-                explanation = $"Đã có {passingSets} bộ ôn đạt trên 80%, không cần liên tiếp. Quay lại bộ luyện tổng hợp; chỉ bài tự kiểm tra mới xác nhận nắm vững cả chủ đề.";
+                explanation = $"Đã có {passingSets} bộ ôn đạt từ {LearningPathRemediation.RepairPassRate * 100:0}% trở lên, không cần liên tiếp. Quay lại bộ luyện tổng hợp; chỉ bài tự kiểm tra mới xác nhận nắm vững cả chủ đề.";
                 next = Set($"Rèn kỹ năng: {milestone.Title} · bộ {nextMainNumber}", original.TargetDifficulty ?? 2, false, 0);
                 code = "FOCUS_REPAIR_RETURN";
             }
@@ -187,7 +187,7 @@ public static class LearningPathFollowUp
                 next.RemediationRound = round;
                 next.RemediationSourceMissionId = original.MissionId;
                 next.RemediationRootMissionId = original.RemediationRootMissionId ?? original.MissionId;
-                explanation = $"Bộ vừa làm đạt {pct}%. Đã có {passingSets}/{LearningPathRemediation.RequiredPassingSets} bộ ôn đạt trên 80%, không cần liên tiếp. Luyện vòng {round} để đủ 2 bộ đạt rồi chuyển sang bộ luyện tổng hợp. Ưu tiên câu khác chưa làm ở phần {names}.";
+                explanation = $"Bộ vừa làm đạt {pct}%. Đã có {passingSets}/{LearningPathRemediation.RequiredPassingSets} bộ ôn đạt từ {LearningPathRemediation.RepairPassRate * 100:0}% trở lên, không cần liên tiếp. Luyện vòng {round} để đủ 2 bộ đạt rồi chuyển sang bộ luyện tổng hợp. Ưu tiên câu khác chưa làm ở phần {names}.";
                 if (original.RemediationRound == 0 || accuracy < LearningPathPacing.RepairRate)
                     supportStudy = new ProposedMissionDto {
                         MissionId = Guid.NewGuid().ToString(), SkillId = next.SkillId, Purpose = "Study", Title = $"Ôn lại: {names}",

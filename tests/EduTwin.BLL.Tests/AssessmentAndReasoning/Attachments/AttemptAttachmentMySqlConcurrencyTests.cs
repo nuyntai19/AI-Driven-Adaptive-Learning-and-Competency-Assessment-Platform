@@ -209,9 +209,11 @@ public sealed class AttemptAttachmentMySqlConcurrencyTests
                 UpdatedAt = UtcNow
             });
 
+            await ApprovedQuestionScopeFixture.PublishAsync(context, centerId, centerId, 1);
             context.Questions.Add(new EduTwin.DAL.CurriculumAndQuestions.Question
             {
                 QuestionId = 101,
+                GradeLevel = 10,
                 CenterId = centerId,
                 SubjectId = centerId,
                 PrimaryTopicNodeId = 1,

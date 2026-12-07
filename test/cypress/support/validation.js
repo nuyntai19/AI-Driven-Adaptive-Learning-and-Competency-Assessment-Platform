@@ -1,6 +1,7 @@
 const IDS = Object.freeze({
   zero: '00000000-0000-0000-0000-000000000000',
   math: '30000000-0000-0000-0000-000000000003',
+  english: '40000000-0000-0000-0000-000000000004',
   teacher: 'd0000000-0000-0000-0001-000000000002',
   student: 'd0000000-0000-0000-0001-000000000004',
   mathClass: '51000000-0000-0000-0000-000000000010',
@@ -17,7 +18,7 @@ function expectProblem(response, status = 400, errorCode = 'VALIDATION_FAILED') 
   expect(JSON.stringify(response.body), 'no infrastructure/secret disclosure')
     .not.to.match(/(?:at Microsoft\.|MySqlException|stackTrace|PasswordHash|SigningKey|Server=mysql)/i);
 }
-function teacher() { return { username: unique('teacher'), temporaryPassword: 'Disposable-Test-2026!', displayName: 'Giáo viên Cypress', department: 'Toán' }; }
+function teacher() { return { username: unique('teacher'), temporaryPassword: 'Disposable-Test-2026!', displayName: 'Giáo viên Cypress', subjectId: IDS.math, department: 'Toán' }; }
 function student() { return { username: unique('student'), temporaryPassword: 'Disposable-Test-2026!', fullName: 'Học sinh Cypress', gradeLevel: 10, classIds: [] }; }
 function klass() { return { className: unique('Cypress'), academicYear: '2026-2027', subjectId: IDS.math, teacherId: IDS.teacher, gradeLevel: 10 }; }
 function question() { return { subjectId: IDS.math, primaryTopicNodeId: '10000', gradeLevel: 10, visibility: 'Private',

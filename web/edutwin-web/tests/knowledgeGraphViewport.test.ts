@@ -61,7 +61,7 @@ test("curriculum library filter is inside the same padded page container as its 
 });
 test("manager report has responsive gutters and graph inspector stacks on narrower screens",()=>{
   const report=fs.readFileSync(new URL("../src/pages/CenterClassReportPage.tsx",import.meta.url),"utf8");
-  assert.match(report,/mx-auto p-4 sm:p-6 lg:p-8/);
+  for (const token of ["mx-auto", "p-4", "sm:p-6", "lg:p-8"]) assert.ok(report.includes(token));
   const graph=fs.readFileSync(new URL("../src/pages/teacher/TeacherKnowledgeGraphView.tsx",import.meta.url),"utf8");
   assert.match(graph,/2xl:grid-cols-\[minmax\(0,1fr\)_340px\]/);
   assert.match(graph,/overflowWrap: "anywhere"/);

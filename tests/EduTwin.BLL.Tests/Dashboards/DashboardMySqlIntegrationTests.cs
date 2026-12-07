@@ -517,11 +517,12 @@ public sealed class DashboardMySqlIntegrationTests
         var tenant = new TestTenantContext { CenterId = centerId, UserId = teacherId, Role = nameof(UserRole.Teacher) };
         await using var db = CreateContext(database.ConnectionString, tenant);
         var create = new EduTwin.BLL.CurriculumAndQuestions.CreateQuestionUseCase(db, tenant, new WorkspaceClock());
+        await ApprovedQuestionScopeFixture.PublishAsync(db, centerId, subjectId, 1, gradeLevel: 12);
         var result = await create.ExecuteAsync(new CreateQuestionRequest { SubjectId = subjectId, PrimaryTopicNodeId = "1",
             QuestionType = "ShortAnswer", AnswerEvaluationMode = "TextExact", GradeLevel = 12, Difficulty = 2,
             QuestionText = "", ImageDataUrl = CurriculumAndQuestions.QuestionImageFixture.DataUrl, CorrectAnswer = "5",
             Solution = "Synthetic reference solution", MaxScore = 10, EstimatedTimeSeconds = 60, LanguageCode = "vi" });
-        Assert.True(result.IsSuccess); Assert.True(result.Data!.HasImage);
+        Assert.True(result.IsSuccess, result.ErrorCode); Assert.True(result.Data!.HasImage);
         var qid = ulong.Parse(result.Data.QuestionId);
         var reader = new EduTwin.BLL.CurriculumAndQuestions.GetQuestionImageUseCase(db, tenant);
         Assert.Equal(CurriculumAndQuestions.QuestionImageFixture.Bytes, await reader.ExecuteAsync(qid, CancellationToken.None));

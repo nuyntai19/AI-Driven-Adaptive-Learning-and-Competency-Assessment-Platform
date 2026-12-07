@@ -1,0 +1,1325 @@
+{
+  "capturedAt": "2026-12-07T11:19:48.1134766+07:00",
+  "description": "Compact QA evidence retained before deleting temporary captures and logs",
+  "cypress": [
+    {
+      "totalTests": 1,
+      "totalPassed": 1,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\00-api-auth-surface.cy.js",
+          "tests": [
+            {
+              "title": "Every protected API route rejects an unauthenticated caller / checks the current controller source catalog without invoking business actions",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 14,
+      "totalPassed": 14,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\01-authentication.cy.js",
+          "tests": [
+            {
+              "title": "Authentication validation and browser input safety / loads the forced-password dialog, validates confirmation and signs in after rotation",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects missing center through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects whitespace center through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects oversized center through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects missing username through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects whitespace username through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects oversized username through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / rejects missing password through the real API",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / does not authenticate injected identity ' OR 1=1 --",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / does not authenticate injected identity <script>window.__edutwin",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / does not authenticate injected identity ../student01",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / trims center and username while preserving a valid password",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / the browser blocks empty required fields before issuing a login request",
+              "state": "passed"
+            },
+            {
+              "title": "Authentication validation and browser input safety / a real browser login reaches the student workspace",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 29,
+      "totalPassed": 29,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\02-organization.cy.js",
+          "tests": [
+            {
+              "title": "Organization request boundaries / reads teacher notes from the freshly migrated database",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / normalizes teacher names and does not accept a forged tenant discriminator",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / rejects a duplicate username without a second teacher record",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / accepts a valid positive control",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects empty username",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects username length101",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects password length11",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects password length201",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects blank display name",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects display length201",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /teachers / rejects department length151",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / accepts a valid positive control",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects blank fullname",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects fullname length201",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects grade9",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects grade13",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects null memberships",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects empty membership ID",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects duplicate memberships",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /students / rejects password length11",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / accepts a valid positive control",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects blank class name",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects class name length151",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects year length21",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects missing grade",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects grade9",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects grade13",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects empty subject",
+              "state": "passed"
+            },
+            {
+              "title": "Organization request boundaries / /classes / rejects empty teacher",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 32,
+      "totalPassed": 32,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\03-authorization-platform.cy.js",
+          "tests": [
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /teachers",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /students",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /classes",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /subjects",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /assignments",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /authorization/roles",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /notifications",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / requires authentication for /platform/centers",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / student is denied GET /teachers/me/review-queue",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / student is denied GET /platform/centers",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / student is denied GET /teacher-student-notes/my-notes",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / platform is denied GET /teacher-student-notes/my-notes",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / student is denied POST /teacher-student-notes",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / teacher is denied GET /authorization/roles",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / manager is denied POST /questions",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / manager is denied POST /curriculums",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / teacher is denied POST /learning/attempts",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / platform is denied GET /students",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / platform is denied GET /questions",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / platform is denied GET /classes",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects lowercase role code",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects role-code markup",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects role-code length65",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects blank role name",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects role-name length151",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects description length501",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects unknown account type",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / rejects numeric enum",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / accepts a compatible new role then blocks an invalid concurrency token",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / never lets a tenant create a PlatformAdmin role",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / allows platform metadata listing but rejects an empty status-change reason",
+              "state": "passed"
+            },
+            {
+              "title": "Account type, tenant and privilege boundaries / direct student navigation to platform/teacher administration is denied in the browser",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 43,
+      "totalPassed": 43,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\04-academic-authoring.cy.js",
+          "tests": [
+            {
+              "title": "Question, curriculum, subject and graph validation / accepts a valid teacher-authored question and persists the native answer",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects difficulty0",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects difficulty6",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects grade9",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects grade13",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects empty question",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects empty answer",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects empty solution",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects zero score",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects negative score",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects three-decimal score",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects zero estimated time",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects unknown language",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects unknown type",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects numeric type",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects unknown evaluation mode",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects numeric node injection",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects node bigint overflow",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects forged teacher ownership",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects invalid visibility",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects script image URI",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects MCQ with numeric grading",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects Essay with exact grading",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects duplicate rubric IDs",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / subject rejects code length33",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / subject rejects name length101",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / subject rejects description length501",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / generates a subject code when empty",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / generates a subject code when whitespace",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / generates a subject code when null",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / generates a subject code when omitted",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / curriculum rejects blank title",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / curriculum rejects title length251",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / curriculum rejects grade9",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / curriculum rejects grade13",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / curriculum rejects null node list",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / knowledge node rejects empty code",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / knowledge node rejects empty name",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / knowledge node rejects unknown node type",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / knowledge node rejects negative importance",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / knowledge node rejects zero minutes",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / rejects a prerequisite self-loop",
+              "state": "passed"
+            },
+            {
+              "title": "Question, curriculum, subject and graph validation / invalid authoring does not increase persisted question count",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 24,
+      "totalPassed": 24,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\05-assignments-learning.cy.js",
+          "tests": [
+            {
+              "title": "Assignment and student submission validation / accepts a teacher draft with valid class/question scope",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects blank title",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects title length251",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects empty class",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects past deadline",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects zero time limit",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects negative time limit",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects unknown target mode",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects selected mode without students",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects malformed question ID",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects duplicate question IDs",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects exam without time",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects empty submission nonce before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects empty answer before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects negative confidence before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects confidence101 before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects non-decimal question ID before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects question ID overflow before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects negative time before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects negative change count before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / attempt rejects empty assignment UUID before persistence",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / persists a versioned draft, rejects stale writes and duplicate IDs, and submits once",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / another student and another tenant cannot read assignment/feedback ownership",
+              "state": "passed"
+            },
+            {
+              "title": "Assignment and student submission validation / rejects malformed analysis and attachment resource IDs",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 14,
+      "totalPassed": 14,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\06-imports-attachments.cy.js",
+          "tests": [
+            {
+              "title": "Import and attachment validation/sanitization / accepts a valid real PNG and returns a scoped expiring upload grant",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / previews real CSV then binds confirmation to actor/revision and imports only once",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects empty.csv without importing records",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects script.exe without importing records",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects corrupt.xlsx without importing records",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects missing-headers.csv without importing records",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects a corrupt DOCX package in V2",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / refuses invalid drawing content empty.png",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / refuses invalid drawing content fake.png",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / refuses invalid drawing content vector.svg",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / refuses invalid drawing content ../../escape.png",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects non-multipart upload requests",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / rejects drawing content over the 5 MiB application limit",
+              "state": "passed"
+            },
+            {
+              "title": "Import and attachment validation/sanitization / does not allow a manager to upload a student drawing",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 7,
+      "totalPassed": 7,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\07-notifications.cy.js",
+          "tests": [
+            {
+              "title": "Notification content and preview/send integrity / rejects HTML markup at preview",
+              "state": "passed"
+            },
+            {
+              "title": "Notification content and preview/send integrity / rejects obfuscated script URI at preview",
+              "state": "passed"
+            },
+            {
+              "title": "Notification content and preview/send integrity / rejects credential text at preview",
+              "state": "passed"
+            },
+            {
+              "title": "Notification content and preview/send integrity / rejects oversized title at preview",
+              "state": "passed"
+            },
+            {
+              "title": "Notification content and preview/send integrity / valid preview binds the exact message; changed body and forged token cannot send",
+              "state": "passed"
+            },
+            {
+              "title": "Notification content and preview/send integrity / refuses extra audience/tenant parameters instead of silently mass-assigning them",
+              "state": "passed"
+            },
+            {
+              "title": "Notification content and preview/send integrity / student cannot invoke message composition",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 32,
+      "totalPassed": 32,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\08-learning-path-adaptive.cy.js",
+          "tests": [
+            {
+              "title": "Learning goals, calendar and route scope validation / accepts a valid class-scoped goal",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / accepts an English goal in the English class",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects a math skill in an English goal",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects score below0",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects score above10",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects unknown pace",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects minutes4",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects minutes301",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects days0",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects days8",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects oversized title",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects oversized description",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects foreign skills",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects unknown goal type",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects past deadline",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects invalid timezone",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects duplicate study days",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects study day7",
+              "state": "passed"
+            },
+            {
+              "title": "Learning goals, calendar and route scope validation / rejects reserve over40",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / creates a valid session and denies foreign ownership",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects empty subject without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects zero topic without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects invalid enum string without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects numeric enum without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects negative minutes without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects zero minutes without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects unoffered minutes without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects minutes above20 without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects target below0 without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects target above100 without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects empty learning-path ID without saving a session",
+              "state": "passed"
+            },
+            {
+              "title": "Adaptive practice validation and independent session ownership / rejects zero learning-path item ID without saving a session",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "totalTests": 4,
+      "totalPassed": 4,
+      "totalFailed": 0,
+      "totalPending": 0,
+      "totalSkipped": 0,
+      "specs": [
+        {
+          "spec": "cypress\\e2e\\09-persisted-sanitization-browser.cy.js",
+          "tests": [
+            {
+              "title": "Persisted untrusted content rendered by real browser pages / hydrates stored HTML and untrusted LaTeX safely in the real teacher math editor",
+              "state": "passed"
+            },
+            {
+              "title": "Persisted untrusted content rendered by real browser pages / renders an API-authored class name as inert text on the manager class page",
+              "state": "passed"
+            },
+            {
+              "title": "Persisted untrusted content rendered by real browser pages / renders a stored assignment title as inert text in the student assignment list",
+              "state": "passed"
+            },
+            {
+              "title": "Persisted untrusted content rendered by real browser pages / keeps malicious URL input from turning a navigation parameter into an executable URL",
+              "state": "passed"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "accountIntake": {
+    "results": [
+      {
+        "name": "intake rejects null body",
+        "passed": true
+      },
+      {
+        "name": "intake rejects missing rows",
+        "passed": true
+      },
+      {
+        "name": "intake rejects null rows",
+        "passed": true
+      },
+      {
+        "name": "intake rejects empty rows",
+        "passed": true
+      },
+      {
+        "name": "intake rejects null row",
+        "passed": true
+      },
+      {
+        "name": "intake rejects missing contact",
+        "passed": true
+      },
+      {
+        "name": "intake rejects blank username",
+        "passed": true
+      },
+      {
+        "name": "intake rejects blank name",
+        "passed": true
+      },
+      {
+        "name": "intake rejects long username",
+        "passed": true
+      },
+      {
+        "name": "intake rejects long name",
+        "passed": true
+      },
+      {
+        "name": "intake rejects grade below range",
+        "passed": true
+      },
+      {
+        "name": "intake rejects grade above range",
+        "passed": true
+      },
+      {
+        "name": "intake rejects missing grade",
+        "passed": true
+      },
+      {
+        "name": "intake rejects bad email",
+        "passed": true
+      },
+      {
+        "name": "intake rejects bad phone",
+        "passed": true
+      },
+      {
+        "name": "intake rejects future birthday",
+        "passed": true
+      },
+      {
+        "name": "intake rejects invalid birthday syntax",
+        "passed": true
+      },
+      {
+        "name": "intake rejects foreign class",
+        "passed": true
+      },
+      {
+        "name": "intake rejects unknown class",
+        "passed": true
+      },
+      {
+        "name": "intake rejects duplicate class",
+        "passed": true
+      },
+      {
+        "name": "intake rejects duplicate usernames in batch",
+        "passed": true
+      },
+      {
+        "name": "intake rejects over 100 rows",
+        "passed": true
+      },
+      {
+        "name": "Unicode and punctuation preview creates no account",
+        "passed": true
+      },
+      {
+        "name": "teacher intake accepts the active subject code and rejects a forged code",
+        "passed": true
+      },
+      {
+        "name": "selected current class previews and commits a single enrollment",
+        "passed": true
+      },
+      {
+        "name": "commit generates a temporary password and forces rotation",
+        "passed": true
+      },
+      {
+        "name": "password rotation rejects mismatch then revokes the old session and password",
+        "passed": true
+      },
+      {
+        "name": "a later invalid batch row rolls back an earlier valid account",
+        "passed": true
+      }
+    ]
+  },
+  "placement": [
+    {
+      "label": "math",
+      "passed": true,
+      "questions": 4,
+      "outcome": "Inconclusive",
+      "draftConflictProtected": true,
+      "replayProtected": true,
+      "hintsBlocked": true
+    },
+    {
+      "label": "english",
+      "passed": true,
+      "questions": 4,
+      "outcome": "NeedsSupport",
+      "draftConflictProtected": true,
+      "replayProtected": true,
+      "hintsBlocked": true
+    }
+  ],
+  "mysqlBaselineFailures": [
+    {
+      "name": "EduTwin.BLL.Tests.CurriculumAndQuestions.QuestionImportMySqlTests.V2_RealImageWrite_RollsBack_Retries_And_Benchmarks_500Questions_With20Images",
+      "message": "Assert.Empty() Failure: Collection was not empty\r\nCollection: [QuestionImportRowErrorDto { CandidateId = \"questions.csv:CSV:2\", Code = \"TOPIC_GRADE_NOT_APPROVED\", ColumnName = \"PrimaryTopicNodeId\", ErrorMessage = \"Chủ đề chưa thuộc đồ thị đã duyệt cho khối của câu\"···, Field = \"PrimaryTopicNodeId\", ··· }]"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.QuestionImages_RealSql_CreateReadAndScope_NoProviderCalls",
+      "message": "Assert.True() Failure\r\nExpected: True\r\nActual:   False"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.UpgradeLifecycleCopy_PreservesAcademicRowsAndHistory_NoRetrospectiveEvents",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : Unknown column 'email' in 'field list'"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Organization.CenterManagerLiveMySqlTests.Migration_ExistingDbUpgrade_AddsResetPasswordPermissionsToSystemCenterManager",
+      "message": "MySql.Data.MySqlClient.MySqlException : Unknown column 'u.email' in 'field list'"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.CurriculumAndQuestions.QuestionEvaluationModeMySqlIntegrationTests.FreshDatabase_WithSeedFactory_EnforcesEvaluationModeMatrixOnLiveMySql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: publishing requires approved graph scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.ClassLifecycle_RealSql_MigrationAudit_ActorTransition_AndReportScore",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : Unknown column 'email' in 'field list'"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.BusinessPublishAndSubmission_RollbackWithOutbox_RealSql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.CurriculumAndQuestions.QuestionEvaluationModeMySqlIntegrationTests.UpgradeMigration_FromGate3Baseline_BackfillsLegacyEssayToManual_AndPreservesMCQAndShortAnswer",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : Unknown column 'email' in 'field list'"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.AcademicScopeAndApplicationHistory_RealSql_GuardsAndPreservesLedger_NoProviderCalls",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: publishing requires approved graph scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.PlatformOperations_MigrationStorageLengthAndUsageGroup_RealSql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.FinalReview_ObsoleteApprovalSuppressed_ReopenedVersionDelivered_RealSql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Organization.CenterManagerLiveMySqlTests.DeleteStudent_OnLiveMySql_SoftDeletes_RemovesMemberships_RevokesTokens_PreservesHistoricalEvidence",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.CurriculumAndQuestions.QuestionImportMySqlTests.Confirm_PersistsTopicsAndFeedback_RollsBackFailedBatch_AndImports500Drafts",
+      "message": "Assert.Empty() Failure: Collection was not empty\r\nCollection: [QuestionImportRowErrorDto { CandidateId = \"\", Code = \"TOPIC_GRADE_NOT_APPROVED\", ColumnName = \"PrimaryTopicNodeId\", ErrorMessage = \"Chủ đề chưa thuộc đồ thị đã duyệt cho khối của câu\"···, Field = \"PrimaryTopicNodeId\", ··· }, QuestionImportRowErrorDto { CandidateId = \"\", Code = \"TOPIC_GRADE_NOT_APPROVED\", ColumnName = \"PrimaryTopicNodeId\", ErrorMessage = \"Chủ đề chưa thuộc đồ thị đã duyệt cho khối của câu\"···, Field = \"PrimaryTopicNodeId\", ··· }]"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.KnowledgeGraph.KnowledgeGradeScopeMySqlTests.RealMySql_ConcurrentOppositeEdges_CannotBothCommit_AndForkPreservesOldTopology",
+      "message": "System.NullReferenceException : Object reference not set to an instance of an object."
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.ActivityFourActors_PrivacyOwnershipAndSourceQueries_RealSql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.WorkspaceSummaryAndNewAccountRoles_RealSql_NoProviderCalls",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.AssessedClassMastery_And_AssignmentCompletion_CalculatedCorrectly",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: publishing requires approved graph scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.AttemptFeedback_ExactContract54_And_OwnershipAccess",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Assignments.AssignmentSubmissionAndConcurrencyTests.SubmitStudentAssignment_LiveMySql_ConcurrentSubmissionsWithBarrier_ResolvedIdempotently",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Assignments.AssignmentSubmissionAndConcurrencyTests.SubmitStudentAssignment_LiveMySql_JobIdPopulated_AndConstraintsPreserved",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.StudentDashboard_ProgressLineReconstruction_And_GoalRead",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: publishing requires approved graph scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.AcademicLifecycleDependencies_RealSql_TriggersAndAuditedMutations",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: publishing requires approved graph scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.ActivityTeacher_LegacyColumnCollationAndGuidCastRemainScoped_RealSql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.BusinessAi50_ReusedRetryJobSuppressesOldGeneration_RealSql",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.KnowledgeGraph.KnowledgeGradeScopeMySqlTests.RealMySql_RejectsScopedCycles_InvalidGrade_DraftPlanMismatch_AndPublishedMutation",
+      "message": "System.NullReferenceException : Object reference not set to an instance of an object."
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Notifications.NotificationMySqlTests.BusinessPerformance_50And100Questions_TwoStudents_SubmitAndAiCommit",
+      "message": "Microsoft.EntityFrameworkCore.DbUpdateException : Could not save changes. Please configure your entity type accordingly.\r\n---- MySql.Data.MySqlClient.MySqlException : EDUTWIN_ACADEMIC_DEPENDENCY: question grade outside approved knowledge scope"
+    },
+    {
+      "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.StudentGradeGuards_RealSql_PreserveEnrollmentSnapshot_NoProviderCalls",
+      "message": "Assert.Equal() Failure: Strings differ\r\n           ↓ (pos 0)\r\nExpected: \"VALIDATION_FAILED\"\r\nActual:   \"STUDENT_GRADE_CHANGE_BLOCKED\"\r\n           ↑ (pos 0)"
+    }
+  ],
+  "primaryHealth": [
+    {
+      "url": "http://localhost:3000/",
+      "status": 200
+    },
+    {
+      "url": "http://localhost:5000/api/v1/health/ready",
+      "status": 200
+    },
+    {
+      "url": "http://localhost:3000/api/v1/health/ready",
+      "status": 200
+    }
+  ],
+  "dockerCompaction": {
+    "beforeBytes": 16478371840,
+    "exitCode": 0,
+    "afterBytes": 8098152448,
+    "finishedAt": "2026-12-06T22:56:32.2559705+07:00"
+  },
+  "mysqlBaseline": {
+    "total": 119,
+    "failed": 27,
+    "passed": 92
+  },
+  "threeCaseRetests": [
+    {
+      "passed": 2,
+      "tests": [
+        {
+          "outcome": "Passed",
+          "duration": "00:01:10.8705230",
+          "name": "EduTwin.BLL.Tests.KnowledgeGraph.KnowledgeGradeScopeMySqlTests.RealMySql_ConcurrentOppositeEdges_CannotBothCommit_AndForkPreservesOldTopology"
+        },
+        {
+          "outcome": "Passed",
+          "duration": "00:00:25.7819619",
+          "name": "EduTwin.BLL.Tests.KnowledgeGraph.KnowledgeGradeScopeMySqlTests.RealMySql_RejectsScopedCycles_InvalidGrade_DraftPlanMismatch_AndPublishedMutation"
+        }
+      ],
+      "failed": 0,
+      "total": 2
+    },
+    {
+      "passed": 1,
+      "tests": [
+        {
+          "outcome": "Passed",
+          "duration": "00:00:50.7397681",
+          "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.QuestionImages_RealSql_CreateReadAndScope_NoProviderCalls"
+        }
+      ],
+      "failed": 0,
+      "total": 1
+    }
+  ],
+  "build": {
+    "errors": 0,
+    "configuration": "Release",
+    "warnings": 0
+  },
+  "cleanup": {
+    "temporaryBrowserProfiles": "Deletion blocked by automatic approval review; seven known QA profiles under user Temp remain",
+    "workspace": "Deletion blocked by automatic approval review (blocked by policy). No QA artifacts removed in this turn."
+  },
+  "primaryHealthAfterRetests": [
+    {
+      "status": 200,
+      "url": "http://localhost:3000/"
+    },
+    {
+      "status": 200,
+      "url": "http://localhost:5000/api/v1/health/ready"
+    },
+    {
+      "status": 200,
+      "url": "http://localhost:3000/api/v1/health/ready"
+    }
+  ],
+  "reproductionCheck": {
+    "primaryHealth": [
+      {
+        "status": 200,
+        "url": "http://localhost:3000/"
+      },
+      {
+        "status": 200,
+        "url": "http://localhost:5000/api/v1/health/ready"
+      },
+      {
+        "status": 200,
+        "url": "http://localhost:3000/api/v1/health/ready"
+      }
+    ],
+    "runs": [
+      {
+        "tests": [
+          {
+            "name": "EduTwin.BLL.Tests.KnowledgeGraph.KnowledgeGradeScopeMySqlTests.RealMySql_RejectsScopedCycles_InvalidGrade_DraftPlanMismatch_AndPublishedMutation",
+            "outcome": "Passed",
+            "duration": "00:00:16.6566795"
+          },
+          {
+            "name": "EduTwin.BLL.Tests.KnowledgeGraph.KnowledgeGradeScopeMySqlTests.RealMySql_ConcurrentOppositeEdges_CannotBothCommit_AndForkPreservesOldTopology",
+            "outcome": "Passed",
+            "duration": "00:00:38.0571089"
+          }
+        ],
+        "passed": 2,
+        "startedAt": "2026-12-07T11:34:38.2167801+07:00",
+        "total": 2,
+        "failed": 0,
+        "finishedAt": "2026-12-07T11:35:37.1466603+07:00"
+      },
+      {
+        "tests": [
+          {
+            "name": "EduTwin.BLL.Tests.Dashboards.DashboardMySqlIntegrationTests.QuestionImages_RealSql_CreateReadAndScope_NoProviderCalls",
+            "outcome": "Passed",
+            "duration": "00:00:22.8753157"
+          }
+        ],
+        "passed": 1,
+        "startedAt": "2026-12-07T11:36:06.7365343+07:00",
+        "total": 1,
+        "failed": 0,
+        "finishedAt": "2026-12-07T11:36:31.8605757+07:00"
+      }
+    ],
+    "capturedAt": "2026-12-07T11:36:51.6261748+07:00",
+    "freshBuild": true,
+    "isolatedFreshMySqlPerSuite": true
+  }
+}

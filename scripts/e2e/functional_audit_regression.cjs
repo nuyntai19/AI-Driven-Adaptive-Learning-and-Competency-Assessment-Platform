@@ -24,6 +24,7 @@ async function login(username) {
 }
 const preview = (token, content, filename = 'audit.csv') => {
   const form = new FormData(); form.append('file', new Blob([content]), filename);
+  for (const [key, value] of Object.entries({ SubjectId: subject, DefaultTopicNodeId: '10000', GradeLevel: '10', LegacyMode: 'true', ShortAnswerEvaluationMode: 'NumericRational' })) form.append(key, value);
   return request(token, '/questions/import/preview', 'POST', form);
 };
 function crc32(buffer) { let crc = 0xffffffff; for (const b of buffer) { crc ^= b; for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); } return (crc ^ 0xffffffff) >>> 0; }
@@ -51,7 +52,7 @@ async function run() {
   const teacher = await login('teacher.math'), student = await login('student01'), other = await login('student02'), manager = await login('manager');
   const csv = 'QuestionText,QuestionType,CorrectAnswer,Solution,MaxScore\nAudit valid,ShortAnswer,2,Explanation,10';
   const valid = await preview(teacher, csv); assert.equal(valid.status, 200); assert.equal(valid.body.data.validCount, 1);
-  const confirm = { subjectId: subject, primaryTopicNodeId: '10000', previewToken: valid.body.data.previewToken };
+  const confirm = { previewToken: valid.body.data.previewToken, revision: valid.body.data.revision };
   const imported = await request(teacher, '/questions/import/confirm', 'POST', confirm); assert.equal(imported.status, 200);
   assert.equal((await request(teacher, '/questions/import/confirm', 'POST', confirm)).status, 400); record('IMPORT_CONFIRM_AND_REPLAY');
   assert.equal((await preview(student, csv)).status, 403); assert.equal((await preview(manager, csv)).status, 403); record('IMPORT_ROLE_BOUNDARY');
@@ -70,7 +71,8 @@ async function run() {
   assert.equal((await preview(teacher, xlsx, 'audit.xlsx')).body.data.validCount, 1); record('XLSX_INLINE_AND_WORKBOOK_RELATIONSHIP');
   const wordRow = values => `<w:tr>${values.map(v => `<w:tc><w:p><w:r><w:t>${v}</w:t></w:r></w:p></w:tc>`).join('')}</w:tr>`;
   const docx = zip([['word/document.xml', `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>${wordRow(['Nội dung câu hỏi','Loại câu hỏi','Đáp án đúng','Lời giải'])}${wordRow(['Question','ShortAnswer','2','Explanation'])}</w:tbl></w:body></w:document>`]]);
-  assert.equal((await preview(teacher, docx, 'audit.docx')).body.data.validCount, 1); record('DOCX_TABLE');
+  const unsupportedDocx = await preview(teacher, docx, 'audit.docx');
+  assert.equal(unsupportedDocx.status, 400); assert.equal(unsupportedDocx.body.errorCode, 'UNSUPPORTED_FILE_TYPE'); record('V1_REJECTS_DOCX_USE_V2');
   const generate = { subjectId: subject, classId, targetWeeks: 2, daysPerWeek: 3, minutesPerDay: 30, targetMastery: 80, forceRegenerate: true };
   const generated = await request(student, '/students/me/learning-path/generate', 'POST', generate); assert.equal(generated.status, 200, JSON.stringify(generated.body));
   for (const [id, patch, status] of [['WEEKS',{targetWeeks:0},400],['ENUMS',{goalType:'INVALID'},400],['NOTE',{note:'a'.repeat(1001)},400],['SUBJECT',{subjectId:'99999999-0000-0000-0000-000000000000'},404]]) {

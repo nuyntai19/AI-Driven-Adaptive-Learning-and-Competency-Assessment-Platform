@@ -5,7 +5,7 @@
 - Sau bộ luyện, kiểm tra hoặc ôn chưa đạt, chọn tối đa hai phần có lỗi và tỷ lệ đúng dưới 80%. Đây là tín hiệu cần củng cố, không khẳng định một lỗi đơn lẻ chứng minh học sinh yếu.
 - Chèn nhánh ngay sau bộ nguồn: xem lại ví dụ đã biên soạn, rồi luyện theo phần yếu. Lưu bộ nguồn, gốc nhánh, số vòng và nội dung tập trung.
 - Khoảng 80% câu thuộc phần yếu, chia đều các phần, kèm một câu đối chiếu nếu có. Ưu tiên câu khác chưa làm; xáo trộn trong cùng mức ưu tiên và độ khó. Giữ phạm vi lớp/giáo trình, thời gian chờ và phần câu dành cho tự kiểm tra. Nếu thiếu câu phần yếu thì rút ngắn bộ, không âm thầm thay bằng câu khác.
-- Quay lại luyện tổng hợp khi hai bộ liên tiếp đạt từ 80%, từng phần đạt từ 80% trong lượt hiện tại và trên 5 câu khác nhau gần nhất của nhánh (tối thiểu 3 câu). Câu đúng có gợi ý tính nửa điểm; làm lại một câu không tăng số câu khác nhau.
+- Quay lại luyện tổng hợp khi hai bộ ôn khác nhau trong cùng nhánh đạt từ 70% trở lên, không cần liên tiếp. Làm lại cùng một bộ không được tính thành nhiều bộ đạt; không yêu cầu thêm ngưỡng riêng cho từng phần. Tỷ lệ tính trên các câu đã chấm, câu đúng có gợi ý tính nửa điểm; bộ còn câu chờ chấm chưa được tính đạt. Với bộ 5 câu không dùng gợi ý, đúng 4/5 là đạt, đúng 3/5 chưa đạt.
 - Hoàn thành nhánh không tự xác nhận vững cả chủ đề. Sau nhánh là luyện tổng hợp và tự kiểm tra.
 - Tối đa 6 vòng nhánh, vẫn chịu trần 8 bộ/chủ đề và quỹ học hiện có. Nếu chưa ổn định hoặc ngân hàng thiếu 3 câu khác nhau mỗi phần, dừng thêm bộ tự động và đề nghị giáo viên hỗ trợ/bổ sung câu. Chạm trần không tự đánh dấu sẵn sàng.
 - Không sửa bài làm đã có hay tự thêm nhánh khi đọc trang. Nhánh được tạo trong giao dịch đánh giá kết quả, với quyết định và bằng chứng đi kèm.

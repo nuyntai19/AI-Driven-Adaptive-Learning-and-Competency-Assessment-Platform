@@ -12,7 +12,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $project = Join-Path $repositoryRoot 'test\ai-prompts\AI.PromptEvaluation.csproj'
-$runnerArgs = @('run', '--project', $project, '--configuration', 'Release', '--', ('--' + $Mode.ToLowerInvariant()), '--limit', "$Limit", '--timeout-seconds', "$TimeoutSeconds")
+$modeArgument = switch ($Mode) {
+    'SelfTest' { '--self-test' }
+    'Prepare' { '--prepare' }
+    'Live' { '--live' }
+}
+$runnerArgs = @('run', '--project', $project, '--configuration', 'Release', '--', $modeArgument, '--limit', "$Limit", '--timeout-seconds', "$TimeoutSeconds")
 if ($Model) { $runnerArgs += @('--model', $Model) }
 if ($Cases) { $runnerArgs += @('--cases', [IO.Path]::GetFullPath($Cases)) }
 if ($Output) { $runnerArgs += @('--output', [IO.Path]::GetFullPath($Output)) }

@@ -51,7 +51,7 @@ describe('Persisted untrusted content rendered by real browser pages', () => {
     const title = `${unique('CYP_STORED')} ${XSS}`;
     cy.task('isolated:assignment', { title }).then(fixture => {
       cy.uiLogin('student');
-      cy.visit('/hoc-tap/bai-tap');
+      cy.visit(`/hoc-tap/bai-tap?subjectId=${IDS.math}&classId=${IDS.mathClass}`);
       cy.contains(fixture.fullTitle).should('be.visible');
       noExecutableMarkup();
       cy.reload();

@@ -270,6 +270,8 @@ public class GlobalQueryFilterTests
             "src/EduTwin.BLL/Platform/Operations/OperationsMaintenance.cs",
             "src/EduTwin.BLL/Platform/Operations/PlatformOperationsService.cs",
             "src/EduTwin.BLL/Platform/PlatformCenterService.cs",
+            // Historical explanation requirements only; explicit CenterId and owned attempt question IDs.
+            "src/EduTwin.BLL/Recommendations/Services/LearningPathV4Evaluator.cs",
             "src/EduTwin.BLL/Seeding/AuthorizationBootstrapper.cs",
             // Startup-only additive role repair, not callable as a business endpoint.
             "src/EduTwin.BLL/Seeding/DefaultSystemRolePermissionBackfill.cs",

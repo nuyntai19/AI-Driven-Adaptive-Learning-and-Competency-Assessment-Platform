@@ -30,6 +30,7 @@ async function start() {
       GRANT ALL PRIVILEGES ON ${state.database}.* TO '${state.databaseUser}'@'%';`);
     const apiEnv = {
       ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: 'http://+:8080',
+      HealthChecks__MySqlHost: 'mysql', HealthChecks__MySqlPort: '3306',
       ConnectionStrings__Default: `Server=mysql;Port=3306;Database=${state.database};User=${state.databaseUser};Password=${dbPassword}`,
       Jwt__SigningKey: crypto.randomBytes(48).toString('hex'), Jwt__Issuer: 'edutwin-acceptance', Jwt__Audience: 'edutwin-acceptance',
       Seed__Enabled: 'true', Seed__CenterManagerPassword: testPassword,

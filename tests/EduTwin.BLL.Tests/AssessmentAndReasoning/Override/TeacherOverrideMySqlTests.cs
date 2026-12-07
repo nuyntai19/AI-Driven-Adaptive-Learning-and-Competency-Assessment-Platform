@@ -603,11 +603,13 @@ public sealed partial class TeacherOverrideMySqlTests
                 UpdatedAt = UtcNow.AddDays(-1)
             });
 
+            await ApprovedQuestionScopeFixture.PublishAsync(context, centerId, subjectId, 101);
             context.Questions.Add(new Question
             {
                 CenterId = centerId,
                 QuestionId = 501,
                 SubjectId = subjectId,
+                GradeLevel = 10,
                 PrimaryTopicNodeId = 101,
                 QuestionText = "Question MySQL 1",
                 CorrectAnswer = "A",

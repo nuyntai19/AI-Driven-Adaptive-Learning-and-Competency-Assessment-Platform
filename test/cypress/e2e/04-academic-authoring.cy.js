@@ -31,12 +31,23 @@ describe('Question, curriculum, subject and graph validation', () => {
     it(`rejects ${name}`, () => cy.apiLogin('teacher').then(token => cy.expectRejected(token, 'POST', '/questions', { ...question(), ...patch })));
   }
   for (const [name, patch] of [
-    ['empty code', { subjectCode: '' }], ['code length33', { subjectCode: 'A'.repeat(33) }],
+    ['code length33', { subjectCode: 'A'.repeat(33) }],
     ['name length101', { subjectName: 'a'.repeat(101) }], ['description length501', { description: 'a'.repeat(501) }],
   ]) {
     it(`subject rejects ${name}`, () => cy.apiLogin('manager').then(token => cy.expectRejected(token, 'POST', '/subjects', {
       subjectCode: unique('CYP'), subjectName: 'Môn học Cypress', ...patch,
     })));
+  }
+  for (const [name, subjectCode] of [['empty', ''], ['whitespace', '   '], ['null', null], ['omitted', undefined]]) {
+    it(`generates a subject code when ${name}`, () => cy.apiLogin('manager').then(token => {
+      const subjectName = unique('Môn Cypress');
+      cy.api(token, 'POST', '/subjects', { subjectName, subjectCode }).then(r => {
+        expect(r.status).to.eq(201);
+        expect(r.body.data.subjectCode).to.be.a('string').and.not.be.empty;
+        expect(r.body.data.subjectCode.length).to.be.at.most(32);
+        expect(r.body.data.subjectName).to.eq(subjectName);
+      });
+    }));
   }
   for (const [name, patch] of [
     ['blank title', { title: '' }], ['title length251', { title: 'a'.repeat(251) }],

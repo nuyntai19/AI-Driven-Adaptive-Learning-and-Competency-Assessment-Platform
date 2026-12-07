@@ -7,7 +7,7 @@ import { AdminLoginPage } from "./pages/AdminLoginPage";
 import { PermissionRoute } from "./routes/PermissionRoute";
 import { permissions, authorizationUiPermissions } from "./auth/permissions";
 import { AccessDeniedPage } from "./pages/AccessDeniedPage";
-import { PlatformLayout } from "./layouts/PlatformLayout";
+const PlatformLayout = lazy(() => import("./layouts/PlatformLayout").then(module => ({ default: module.PlatformLayout })));
 import { RouteChunkBoundary, RouteLoadingFallback } from "./routes/RouteChunkBoundary";
 import { useAuthStore } from "./stores/authStore";
 import { cleanupExpiredScratchpadDrafts } from "./utils/scratchpadStorage";
@@ -75,7 +75,7 @@ const FallbackRoute = () => {
   return <Navigate to="/dang-nhap" replace />;
 };
 
-import { PlatformSecurityModal as FirstPasswordChange } from "./components/PlatformSecurityModal";
+const FirstPasswordChange = lazy(() => import("./components/PlatformSecurityModal").then(module => ({ default: module.PlatformSecurityModal })));
 function App() {
   const mustChange = useAuthStore(s => s.user?.mustChangePassword);
   const clear = useAuthStore(s => s.clearSession);

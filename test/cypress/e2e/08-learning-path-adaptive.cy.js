@@ -1,15 +1,15 @@
 const { IDS, unique, expectProblem } = require('../support/validation');
 
 describe('Learning goals, calendar and route scope validation', () => {
-  function scopedGoal(token, mutate, status) {
-    return cy.api(token, 'GET', `/students/me/academic-context?subjectId=${IDS.math}`).then(context => {
+  function scopedGoal(token, mutate, status, subjectId = IDS.math) {
+    return cy.api(token, 'GET', `/students/me/academic-context?subjectId=${subjectId}`).then(context => {
       expect(context.status).to.eq(200);
       const classId = context.body.data.selectedClassId;
       expect(classId, 'a current seeded class is required').to.be.a('string').and.not.be.empty;
-      return cy.api(token, 'GET', `/students/me/learning-paths/capability-map?subjectId=${IDS.math}&classId=${classId}`).then(map => {
+      return cy.api(token, 'GET', `/students/me/learning-paths/capability-map?subjectId=${subjectId}&classId=${classId}`).then(map => {
         expect(map.status).to.eq(200);
         expect(map.body.skills, 'a scoped skill library is required').to.be.an('array').and.not.be.empty;
-        const payload = { subjectId: IDS.math, classId, goalType: 'Foundation', title: unique('Mục tiêu'),
+        const payload = { subjectId, classId, goalType: 'Foundation', title: unique('Mục tiêu'),
           targetSkillIds: [map.body.skills[0].skillId], availableMinutesPerDay: 15, availableDaysPerWeek: 5, preferredPace: 'Moderate', ...mutate };
         return cy.api(token, 'POST', '/students/me/learning-goals', payload).then(r => {
           if (status === 200) { expect(r.status).to.eq(200); expect(r.body.goalId).to.be.a('string').and.not.be.empty; }
@@ -19,6 +19,8 @@ describe('Learning goals, calendar and route scope validation', () => {
     });
   }
   it('accepts a valid class-scoped goal', () => cy.apiLogin('student').then(token => scopedGoal(token, {}, 200)));
+  it('accepts an English goal in the English class', () => cy.apiLogin('student').then(token => scopedGoal(token, {}, 200, IDS.english)));
+  it('rejects a math skill in an English goal', () => cy.apiLogin('student').then(token => scopedGoal(token, { targetSkillIds: ['10000'] }, 422, IDS.english)));
   for (const [name, patch] of [
     ['score below0', { targetScore: -1 }], ['score above10', { targetScore: 11 }],
     ['unknown pace', { preferredPace: 'Unlimited' }], ['minutes4', { availableMinutesPerDay: 4 }],

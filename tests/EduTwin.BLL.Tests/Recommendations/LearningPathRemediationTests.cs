@@ -4,6 +4,8 @@ using EduTwin.Contracts.AssessmentAndReasoning;
 using EduTwin.Contracts.CurriculumAndQuestions;
 using EduTwin.Contracts.Recommendations;
 using EduTwin.DAL.CurriculumAndQuestions;
+using EduTwin.DAL.AssessmentAndReasoning;
+using EduTwin.DAL.Recommendations;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
@@ -326,6 +328,39 @@ public sealed class LearningPathRemediationTests
         Assert.Contains(agenda.Missions, m => m.MissionId == second.MissionId && m.RemediationStatus == "NeedsPractice");
         Assert.False(Assert.Single(agenda.Missions, m => m.Purpose == "IndependentCheck").CanStart);
     }
+    [Theory]
+    [InlineData(5, 4, 0, 1)]
+    [InlineData(5, 3, 0, 0)]
+    [InlineData(10, 7, 0, 1)]
+    [InlineData(10, 6, 0, 0)]
+    [InlineData(10, 7, 1, 0)]
+    public async Task RepairPassingSets_UsesInclusive70Percent_WithHintWeighting(int total, int correct, int hinted, int expected)
+    {
+        using var fixture = new LearningPathV4Fixture();
+        var mission = await fixture.Activate("Practice", "101");
+        mission.RemediationRound = 1;
+        var now = DateTime.UtcNow;
+        var session = await fixture.Db.LearningPathSessions.SingleAsync(s => s.SessionId == Guid.Parse(mission.MissionId));
+        var run = new LearningPathSessionRun { CenterId = fixture.Center, StudentId = fixture.Student,
+            Session = session, SessionId = session.SessionId, Status = SessionRunStatus.Completed,
+            StartedAt = now, LastActivityAt = now, CompletedAt = now, CreatedAt = now, UpdatedAt = now };
+        for (var i = 0; i < total; i++)
+        {
+            var attempt = new Attempt { CenterId = fixture.Center, StudentId = fixture.Student,
+                QuestionId = 10101ul + (ulong)i, FinalAnswer = "fixture", ReasoningLanguage = "vi",
+                IsCorrect = i < correct, Status = AttemptStatus.Completed, ClientSubmissionId = Guid.NewGuid(),
+                CreatedAt = now, UpdatedAt = now };
+            fixture.Db.IssuedItems.Add(new IssuedItem { CenterId = fixture.Center, Attempt = attempt,
+                IssuedAt = now, CreatedAt = now, UpdatedAt = now,
+                ActivityRun = new ActivityRun { CenterId = fixture.Center, SessionRun = run,
+                    StartedAt = now, CreatedAt = now, UpdatedAt = now,
+                    ActivityType = "Practice", AssistanceRequestedCount = i < hinted ? 1u : 0u } });
+        }
+        await fixture.Db.SaveChangesAsync();
+
+        Assert.Equal(expected, await LearningPathRemediation.PassingSetsAsync(fixture.Db, run, mission, [mission], default));
+    }
+
     [Fact]
     public async Task TwoPassingRepairSetsSeparatedByFailure_ReturnToMain_WithoutPerFocusGate()
     {
@@ -339,6 +374,7 @@ public sealed class LearningPathRemediationTests
         {
             var branch = (await Plan(fixture)).Milestones.Single().Missions.Single(m => m.Purpose == "Practice" && m.RemediationRound == round);
             var result = await Finish(fixture, branch.MissionId, fail);
+            Assert.Contains("từ 70% trở lên", result.NextStep);
             if (round < 3) Assert.DoesNotContain("Quay lại bộ luyện tổng hợp", result.NextStep);
             else Assert.Contains("Quay lại bộ luyện tổng hợp", result.NextStep);
         }
@@ -348,13 +384,54 @@ public sealed class LearningPathRemediationTests
         Assert.False(plan.Milestones.Single().ReadyForCheck);
     }
 
-    private static async Task<V4SessionEvaluationResultDto> Finish(LearningPathV4Fixture fixture, string missionId, bool missWeak, string weak = "Hiện tại tiếp diễn")
+    [Fact]
+    public async Task AllWrongFiveQuestionSet_CreatesRepair_ThenTwoFourOfFiveSetsReturnToMainAcrossFailure()
     {
-        var run = await fixture.Execution.StartMissionAsync(fixture.Center, fixture.Student, Guid.Parse(missionId));
+        using var fixture = new LearningPathV4Fixture();
+        foreach (var question in await fixture.Db.Questions.Where(q => q.PrimaryTopicNodeId == 101).ToListAsync())
+            question.GradingCriteria = new() { LearningFocuses = ["Hiện tại tiếp diễn"] };
+        await fixture.Db.SaveChangesAsync();
+        var original = await fixture.Activate("Practice", "101");
+        var failed = await Finish(fixture, original.MissionId, true, questionCount: 5, correctCount: 0);
+        Assert.Equal(0m, failed.PracticeAccuracy);
+        Assert.Contains("0/2 bộ ôn đạt từ 70% trở lên", failed.NextStep);
+        Assert.Single((await Plan(fixture)).Milestones.Single().Missions, m => m.RemediationRound == 1 && m.Purpose == "Practice");
+
+        foreach (var (round, correct) in new[] { (1u, 4), (2u, 3), (3u, 4) })
+        {
+            var branch = (await Plan(fixture)).Milestones.Single().Missions.Single(m => m.Purpose == "Practice" && m.RemediationRound == round);
+            var result = await Finish(fixture, branch.MissionId, false, questionCount: 5, correctCount: correct);
+            Assert.Equal(correct / 5m, result.PracticeAccuracy);
+            var milestone = (await Plan(fixture)).Milestones.Single();
+            Assert.False(milestone.ReadyForCheck);
+            if (round < 3)
+            {
+                Assert.Contains("1/2 bộ ôn đạt từ 70% trở lên", result.NextStep);
+                Assert.DoesNotContain("Quay lại bộ luyện tổng hợp", result.NextStep);
+                Assert.Single(milestone.Missions, m => m.Purpose == "Practice" && m.RemediationRound == round + 1);
+            }
+            else
+            {
+                Assert.Contains("Đã có 2 bộ ôn đạt từ 70% trở lên", result.NextStep);
+                Assert.Contains("Quay lại bộ luyện tổng hợp", result.NextStep);
+                Assert.DoesNotContain(milestone.Missions, m => m.RemediationRound == 4);
+                Assert.Equal(2, milestone.Missions.Count(m => m.Purpose == "Practice" && m.RemediationRound == 0));
+                var agenda = await fixture.Planner.GetLearningAgendaAsync(fixture.Center, fixture.Student, fixture.English);
+                Assert.Equal("ReturnedToMain", Assert.Single(agenda.Missions, m => m.MissionId == branch.MissionId).RemediationStatus);
+            }
+        }
+    }
+
+    private static async Task<V4SessionEvaluationResultDto> Finish(LearningPathV4Fixture fixture, string missionId, bool missWeak, string weak = "Hiện tại tiếp diễn", uint? questionCount = null, int? correctCount = null)
+    {
+        var run = await fixture.Execution.StartMissionAsync(fixture.Center, fixture.Student, Guid.Parse(missionId), new StartMissionRequest { QuestionCount = questionCount });
+        if (questionCount.HasValue) Assert.Equal((int)questionCount.Value, run.Activities.Count);
+        var index = 0;
         foreach (var activity in run.Activities)
         {
             var question = await fixture.Db.Questions.SingleAsync(q => q.QuestionId == activity.Question!.Question!.QuestionId);
-            var wrong = missWeak && LearningPathRemediation.Focuses(question).Contains(weak);
+            var wrong = correctCount.HasValue ? index >= correctCount.Value : missWeak && LearningPathRemediation.Focuses(question).Contains(weak);
+            index++;
             await fixture.Execution.SubmitActivityAsync(fixture.Center, fixture.Student, activity.ActivityRunId,
                 new SubmitActivityRequest { ClientSubmissionId = Guid.NewGuid(), QuestionId = question.QuestionId, FinalAnswer = wrong ? "wrong" : question.CorrectAnswer });
         }

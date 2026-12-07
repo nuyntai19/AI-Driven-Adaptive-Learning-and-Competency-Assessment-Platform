@@ -3,7 +3,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const HTTP = new Map(['Get', 'Post', 'Put', 'Patch', 'Delete', 'Head', 'Options'].map(verb => [`Http${verb}`, verb.toUpperCase()]));
-const PUBLIC_ACTIONS = new Set(['AuthController.Login', 'AuthController.Refresh', 'AuthController.Logout', 'HealthController.Live', 'HealthController.Ready']);
+const PUBLIC_ACTIONS = new Set(['AuthController.Login', 'AuthController.AdminLogin', 'AuthController.Refresh', 'AuthController.Logout', 'HealthController.Live', 'HealthController.Ready']);
 const GUID = '11111111-1111-4111-8111-111111111111';
 
 // A deliberately bounded C# attribute reader, not a general C# compiler. It reads
@@ -178,7 +178,8 @@ function parseController(source, filename = 'controller.cs') {
       assert.ok(member < classEnd, `${controller}: unparsed member.`);
       const header = list.slice(headerStart, member);
       const http = attributes.filter(a => HTTP.has(a.name)); consumedHttp += http.length;
-      if (!http.length && header.some(t => t.value === 'public') && parameterStart >= 0 && list[parameterStart - 1].value !== controller)
+      const nestedType = header.some(t => ['record', 'class', 'struct', 'interface', 'delegate'].includes(t.value));
+      if (!http.length && !nestedType && header.some(t => t.value === 'public') && parameterStart >= 0 && list[parameterStart - 1].value !== controller)
         throw new Error(`${controller}: public action without an explicit supported HTTP verb.`);
       if (attributes.some(a => a.name === 'Route') && http.length === 0) throw new Error(`${controller}: method Route without explicit HTTP verb is unsupported.`);
       if (http.length) {

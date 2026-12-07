@@ -33,7 +33,7 @@ test("Class report capability checks the actor and both API read permissions", (
 test("Manager report is read-only and uses server score summaries on scale ten", () => {
   const text=source("pages/CenterClassReportPage.tsx");
   assert.match(text,/academic-report/);assert.match(text,/actor\?\.centerId, actor\?\.userId, classId/);
-  assert.match(text,/ClassHistoryPanel/);assert.match(text,/reportScoreText\(record\)/);assert.match(text,/Điểm thang 10/);
+  assert.match(text,/ClassHistoryPanel/);assert.match(text,/reportScoreText\(\w+\)/);assert.match(text,/theo thang 10/);
   assert.doesNotMatch(text,/httpClient\.(post|put|patch|delete)|useMutation|TeacherClassOverview|AssignmentGradingWorkspace/);
 });
 

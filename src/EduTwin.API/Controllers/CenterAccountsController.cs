@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using System.Linq.Expressions;
 using EduTwin.BLL.IdentityAndTenancy;
 using EduTwin.BLL.Organization;
 using EduTwin.Contracts.IdentityAndTenancy;
@@ -20,6 +21,16 @@ public record RosterBatch(List<RosterInput> Rows, bool Preview);
 [ResponseCache(NoStore=true, Location=ResponseCacheLocation.None)]
 public sealed class CenterAccountsController(EduTwinDbContext db, ITenantContext tenant, ICreateTeacherUseCase teachers, ICreateStudentUseCase students, IAuthorizationService authorization) : ControllerBase
 {
+    // MySQL cannot map a parameterized Guid collection in an IN expression.
+    // Keep explicit equalities in SQL; the caller retains center, grade and lifecycle filters.
+    private static Expression<Func<EduTwin.DAL.Organization.Class, bool>> SelectedClasses(IReadOnlyCollection<Guid> ids)
+    {
+        var parameter = Expression.Parameter(typeof(EduTwin.DAL.Organization.Class), "c");
+        var property = Expression.Property(parameter, nameof(EduTwin.DAL.Organization.Class.ClassId));
+        Expression body = Expression.Constant(false);
+        foreach (var id in ids) body = Expression.OrElse(body, Expression.Equal(property, Expression.Constant(id)));
+        return Expression.Lambda<Func<EduTwin.DAL.Organization.Class, bool>>(body, parameter);
+    }
     bool Manager => tenant.IsResolved && tenant.Role == "CenterManager" && tenant.CenterId.HasValue && tenant.UserId.HasValue;
     [HttpPost("teachers"), Authorize(Policy="organization.teachers.create")]
     public Task<IActionResult> Teachers(RosterBatch batch, CancellationToken ct) => Import(batch,true,ct);
@@ -65,7 +76,7 @@ public sealed class CenterAccountsController(EduTwinDbContext db, ITenantContext
                     if (row.ClassIds is { Count: > 0 } selected)
                     {
                         if (!string.IsNullOrWhiteSpace(row.Classes)) return Fail("Chỉ chọn lớp theo một cách.");
-                        classIds = await db.Classes.Where(c => selected.Contains(c.ClassId) && c.CenterId == tenant.CenterId &&
+                        classIds = await db.Classes.Where(SelectedClasses(selected)).Where(c => c.CenterId == tenant.CenterId &&
                             !c.IsDeleted && c.Status == ClassStatus.Active && c.LearningScope == ClassLearningScope.Current &&
                             c.GradeLevel == row.Grade).Select(c => c.ClassId).ToListAsync(ct);
                         if (classIds.Count != selected.Count) return Fail("Danh sách lớp đã thay đổi hoặc có lớp không thuộc khối đã chọn. Hãy chọn lại lớp.");

@@ -7,10 +7,12 @@ import { ClassListPage } from "../../src/pages/ClassListPage";
 import { organizationApi } from "../../src/api/organizationApi";
 import { useAuthStore } from "../../src/stores/authStore";
 import { permissions } from "../../src/auth/permissions";
+import { httpClient } from "../../src/api/httpClient";
+import { AxiosError } from "axios";
 import type { CreateTeacherRequest, CreateClassRequest, TeacherListParams } from "../../src/types/organization";
 import "../../src/index.css";
 
-const state = { capturedTeachers: [] as CreateTeacherRequest[], capturedClasses: [] as CreateClassRequest[], teacherQueries: [] as TeacherListParams[] };
+const state = { capturedTeachers: [] as CreateTeacherRequest[], capturedIntakes: [] as { username: string; name: string; subject: string }[], capturedClasses: [] as CreateClassRequest[], teacherQueries: [] as TeacherListParams[] };
 Object.assign(window, { smokeState: state });
 const subjects = [
   { subjectId: "math", subjectName: "Toán", subjectCode: "MATH", isActive: true, description: null, rowVersion: "1" },
@@ -34,7 +36,17 @@ organizationApi.listTeachers = async (params) => {
   return { data, meta: { ...meta, page: params.page, pageSize: params.pageSize, totalItems: params.subjectId === "math" ? 2 : data.length, totalPages: params.subjectId === "math" ? 2 : data.length ? 1 : 0 } };
 };
 organizationApi.createTeacher = async (request) => { state.capturedTeachers.push({ ...request }); return teacher("new.teacher", request.subjectId, request.displayName); };
-organizationApi.updateTeacher = async () => { throw { response: { status: 422, data: {
+httpClient.defaults.adapter = async config => {
+  if (config.url === "/center-accounts/teachers" && config.method === "post") {
+    const row = JSON.parse(config.data).rows[0];
+    if (!row.name.trim()) throw new AxiosError("Invalid fixture name", "ERR_BAD_REQUEST", config, undefined,
+      { data: { detail: "Họ tên không được để trống." }, status: 400, statusText: "Bad Request", headers: {}, config });
+    state.capturedIntakes.push(row);
+    return { data: { issued: [{ username: row.username, temporaryPassword: "Synthetic-Only-2026!" }] }, status: 200, statusText: "OK", headers: {}, config };
+  }
+  return { data: {}, status: 200, statusText: "OK", headers: {}, config };
+};
+organizationApi.updateTeacher = async () => { await new Promise(resolve => setTimeout(resolve, 1000)); throw { response: { status: 422, data: {
   errorCode: "TEACHER_SUBJECT_CHANGE_BLOCKED", traceId: "subject-change-support",
   detail: "Không thể đổi bộ môn vì giáo viên còn phụ trách lớp đang hoạt động thuộc môn khác.",
 } } }; };

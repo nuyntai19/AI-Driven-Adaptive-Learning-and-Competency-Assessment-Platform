@@ -1,6 +1,40 @@
-const { expectProblem } = require('../support/validation');
+const { expectProblem, unique } = require('../support/validation');
 
 describe('Authentication validation and browser input safety', () => {
+  it('loads the forced-password dialog, validates confirmation and signs in after rotation', () => {
+    const username = unique('CYP_FIRST_LOGIN');
+    const newPassword = 'Disposable-Changed-2026!';
+    cy.apiLogin('manager').then(token => cy.api(token, 'POST', '/center-accounts/students', {
+      preview: false, rows: [{ username, name: 'Học sinh QA đổi mật khẩu', grade: 10, classIds: [], contact: {} }],
+    }).then(created => {
+      expect(created.status).to.eq(200);
+      const temporaryPassword = created.body.issued[0].temporaryPassword;
+      cy.visit('/dang-nhap');
+      cy.get('#centerCode').type('EDUTWIN_A', { log: false });
+      cy.get('#username').type(username, { log: false });
+      cy.get('#password').type(temporaryPassword, { log: false });
+      cy.get('form button[type=submit]').click();
+      cy.get('[role=dialog]').should('contain.text', 'Đổi mật khẩu tạm trước khi tiếp tục');
+      cy.get('[role=dialog] input').eq(0).type(temporaryPassword, { log: false });
+      cy.get('[aria-label="Hiện mật khẩu hiện tại"]').click();
+      cy.get('[role=dialog] input').eq(0).should('have.attr', 'type', 'text');
+      cy.get('[aria-label="Ẩn mật khẩu hiện tại"]').click();
+      cy.get('[role=dialog] input').eq(0).should('have.attr', 'type', 'password');
+      cy.get('[role=dialog] input').eq(1).type(newPassword, { log: false });
+      cy.get('[role=dialog] input').eq(2).type('Mismatched-Password-2026!', { log: false });
+      cy.get('[role=dialog] form button[type=submit]').click();
+      cy.get('[role=dialog]').should('contain.text', 'Xác nhận mật khẩu mới không khớp');
+      cy.get('[role=dialog] input').eq(2).clear().type(newPassword, { log: false });
+      cy.get('[role=dialog] form button[type=submit]').click();
+      cy.location('pathname').should('eq', '/dang-nhap');
+      cy.get('#centerCode').clear().type('EDUTWIN_A', { log: false });
+      cy.get('#username').clear().type(username, { log: false });
+      cy.get('#password').clear().type(newPassword, { log: false });
+      cy.get('form button[type=submit]').click();
+      cy.location('pathname').should('not.eq', '/dang-nhap');
+      cy.get('[role=dialog]').should('not.exist');
+    }));
+  });
   const valid = { centerCode: 'EDUTWIN_A', username: 'student01', password: 'Disposable-wrong-password!' };
   for (const [name, patch] of [
     ['missing center', { centerCode: '' }], ['whitespace center', { centerCode: '   ' }],

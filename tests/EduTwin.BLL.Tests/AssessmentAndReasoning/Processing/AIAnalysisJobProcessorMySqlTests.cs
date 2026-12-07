@@ -891,11 +891,20 @@ public sealed partial class AIAnalysisJobProcessorMySqlTests
                 CreatedAt = UtcNow.AddMinutes(-2),
                 UpdatedAt = UtcNow.AddMinutes(-1)
             });
+            context.KnowledgeNodes.Add(new KnowledgeNode
+            {
+                NodeId = 1, CenterId = centerId, SubjectId = subjectId, NodeType = NodeType.Topic,
+                NodeCode = "REL-1", NodeName = "Relational topic", ExamImportance = 50,
+                EstimatedLearningMinutes = 20, IsActive = true,
+                CreatedAt = UtcNow.AddDays(-1), UpdatedAt = UtcNow.AddDays(-1)
+            });
+            await ApprovedQuestionScopeFixture.PublishAsync(context, centerId, subjectId, 1);
             context.Questions.Add(new Question
             {
                 QuestionId = 1,
                 CenterId = centerId,
                 SubjectId = subjectId,
+                GradeLevel = 10,
                 PrimaryTopicNodeId = 1,
                 CreatedByTeacherId = Guid.NewGuid(),
                 QuestionType = QuestionType.Essay,
@@ -916,20 +925,6 @@ public sealed partial class AIAnalysisJobProcessorMySqlTests
                 ReasoningRequired = true,
                 LanguageCode = "en",
                 Status = QuestionStatus.Active,
-                CreatedAt = UtcNow.AddDays(-1),
-                UpdatedAt = UtcNow.AddDays(-1)
-            });
-            context.KnowledgeNodes.Add(new KnowledgeNode
-            {
-                NodeId = 1,
-                CenterId = centerId,
-                SubjectId = subjectId,
-                NodeType = NodeType.Topic,
-                NodeCode = "REL-1",
-                NodeName = "Relational topic",
-                ExamImportance = 50,
-                EstimatedLearningMinutes = 20,
-                IsActive = true,
                 CreatedAt = UtcNow.AddDays(-1),
                 UpdatedAt = UtcNow.AddDays(-1)
             });
@@ -1027,12 +1022,14 @@ public sealed partial class AIAnalysisJobProcessorMySqlTests
                 UpdatedAt = UtcNow.AddDays(-1)
             });
 
+            await ApprovedQuestionScopeFixture.PublishAsync(context, centerId, subjectId, 1);
             context.Questions.AddRange(
                 new Question
                 {
                     QuestionId = 1,
                     CenterId = centerId,
                     SubjectId = subjectId,
+                    GradeLevel = 10,
                     PrimaryTopicNodeId = 1,
                     CreatedByTeacherId = teacherId,
                     QuestionType = QuestionType.Essay,
@@ -1061,6 +1058,7 @@ public sealed partial class AIAnalysisJobProcessorMySqlTests
                     QuestionId = 2,
                     CenterId = centerId,
                     SubjectId = subjectId,
+                    GradeLevel = 10,
                     PrimaryTopicNodeId = 1,
                     CreatedByTeacherId = teacherId,
                     QuestionType = QuestionType.Essay,
@@ -1089,6 +1087,7 @@ public sealed partial class AIAnalysisJobProcessorMySqlTests
                     QuestionId = 3,
                     CenterId = centerId,
                     SubjectId = subjectId,
+                    GradeLevel = 10,
                     PrimaryTopicNodeId = 1,
                     CreatedByTeacherId = teacherId,
                     QuestionType = QuestionType.MultipleChoice,

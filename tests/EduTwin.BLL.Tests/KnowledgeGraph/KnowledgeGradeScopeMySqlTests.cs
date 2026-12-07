@@ -30,6 +30,8 @@ public sealed class KnowledgeGradeScopeMySqlTests
         await using var db = f.Context();
         var service = new KnowledgeGraphVersionService(db, f.Tenant, TimeProvider.System);
         var created = await service.CreateAsync(new() { SubjectId = f.Subject, GradeLevel = 10 }, default);
+        Assert.Null(created.ErrorCode);
+        Assert.NotNull(created.Data);
         var draft = created.Data!; var versionId = Guid.Parse(draft.GraphVersionId);
         var mapped = await service.UpdateAsync(versionId, new() { RowVersion = draft.RowVersion,
             NodeMappings = [new() { NodeId = f.First.ToString() }, new() { NodeId = f.Second.ToString(), ParentNodeId = f.First.ToString() }] }, default);
@@ -118,7 +120,9 @@ public sealed class KnowledgeGradeScopeMySqlTests
         await using (var db = f.Context())
         {
             var service = new KnowledgeGraphVersionService(db, f.Tenant, TimeProvider.System);
-            var draft = (await service.CreateAsync(new() { SubjectId = f.Subject, GradeLevel = 10 }, default)).Data!;
+            var created = await service.CreateAsync(new() { SubjectId = f.Subject, GradeLevel = 10 }, default);
+            Assert.Null(created.ErrorCode);
+            var draft = Assert.IsType<KnowledgeGraphVersionDto>(created.Data);
             versionId = Guid.Parse(draft.GraphVersionId);
             var mapped = await service.UpdateAsync(versionId, new() { RowVersion = draft.RowVersion,
                 NodeMappings = [new() { NodeId = f.First.ToString() }, new() { NodeId = f.Second.ToString() }] }, default);
@@ -203,6 +207,8 @@ public sealed class KnowledgeGradeScopeMySqlTests
                 db.Centers.Add(seed.Center);
                 foreach (var user in seed.Users) user.PasswordHash = "disposable-test-hash";
                 db.Users.AddRange(seed.Users); db.Teachers.AddRange(seed.Teachers); db.Subjects.AddRange(seed.Subjects);
+                // Graph authoring requires a real teaching class in this subject.
+                db.Classes.AddRange(seed.Classes);
                 db.KnowledgeNodes.AddRange(seed.Topics); db.KnowledgeEdges.AddRange(seed.Edges); await db.SaveChangesAsync();
                 f.Center = seed.Center.CenterId; f.Teacher = seed.Teachers[0].TeacherId; f.Subject = seed.Subjects[0].SubjectId;
                 var topics = seed.Topics.Where(n => n.SubjectId == f.Subject).OrderBy(n => n.NodeId).ToList();

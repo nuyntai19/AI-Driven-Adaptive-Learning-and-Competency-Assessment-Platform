@@ -9,6 +9,20 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 public sealed class GeminiPromptBuilderTests
 {
     [Fact]
+    public void Build_QuestionImageWithoutVisualRubric_DoesNotInviteInventedStudentEvidenceOrEquationOnlySolutions()
+    {
+        var original = CreateRequest();
+        var request = original with { Question = original.Question with { ImageParts = [new([1, 2], "image/png")] } };
+        var prompt = new GeminiPromptBuilder().Build(request);
+        Assert.Contains("return visualEvidence [] even when the teacher supplied a question image", prompt);
+        Assert.Contains("Never invent a 'default' criterion", prompt);
+        Assert.Contains("Ta cộng 3 với 4, được 7.", prompt);
+        Assert.Contains("never changes the student's deserved score", prompt);
+        using var input = ExtractInputJson(prompt);
+        Assert.Equal(1, input.RootElement.GetProperty("question").GetProperty("imageCount").GetInt32());
+    }
+
+    [Fact]
     public void Build_SameRequestTwice_ReturnsDeterministicPrompt()
     {
         var builder = new GeminiPromptBuilder();

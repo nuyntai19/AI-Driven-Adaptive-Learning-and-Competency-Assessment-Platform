@@ -12,6 +12,7 @@ public static class LearningPathRemediation
 {
     public const uint MaxRounds = 6;
     public const int RequiredPassingSets = 2;
+    public const decimal RepairPassRate = .7m;
 
     // Count different completed repair missions in this branch, not a streak or
     // repeated attempts at one mission. Use the same graded accuracy as evaluation.
@@ -39,7 +40,7 @@ public static class LearningPathRemediation
                 Hinted: i.ActivityRun.AssistanceRequestedCount > 0)).ToList();
             if (graded.Any(a => !a.Correct.HasValue)) return false;
             return LearningPathPacing.Accuracy(graded.Count, graded.Count(a => a.Correct == true),
-                graded.Count(a => a.Correct == true && a.Hinted)) > LearningPathPacing.PassRate;
+                graded.Count(a => a.Correct == true && a.Hinted)) >= RepairPassRate;
         }).Select(group => group.First().ActivityRun.SessionRun.SessionId).Distinct().Count();
     }
     public const string MainBlocked = "Hãy hoàn thành nhánh ôn phần yếu của kỹ năng này trước khi luyện bộ tổng hợp tiếp theo.";

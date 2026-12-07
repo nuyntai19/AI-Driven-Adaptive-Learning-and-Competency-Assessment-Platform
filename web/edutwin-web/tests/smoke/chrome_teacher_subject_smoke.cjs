@@ -26,7 +26,7 @@ function chromePath() {
 }
 
 async function run() {
-  let vite, chrome, ws, profile;
+  let vite, chrome, ws, profile, evaluate;
   const pending = new Map();
   let failure;
   try {
@@ -81,7 +81,7 @@ async function run() {
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const page = (method, params) => send(method, params, sessionId);
-    const evaluate = async (expression) => {
+    evaluate = async (expression) => {
       const result = await page('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.text + ': ' + result.exceptionDetails.exception?.description);
       return result.result.value;
@@ -95,21 +95,34 @@ async function run() {
     const screenshot = async name => { const result=await page('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.resolve(__dirname,'../../../../scratch/'+name+'.png'),Buffer.from(result.data,'base64')); };
     await waitFor("!!document.querySelector('#btn-create-teacher')");
     await click('#btn-create-teacher');
-    await waitFor("document.querySelector('#create-department')?.options.length === 4");
-    assert.equal(await evaluate("document.querySelector('#create-department').tagName"),'SELECT');
-    assert.equal(await evaluate("document.querySelector('#create-department').required"),true);
-    assert.equal(await evaluate("document.querySelector('#btn-submit-create-teacher').disabled"),true);
-    await set('#create-username','new.teacher');await set('#create-password','Password123!');await set('#create-display-name','   ');await set('#create-department','math');
-    assert.equal(await evaluate("document.querySelector('#btn-submit-create-teacher').disabled"),true,'Whitespace-only name must block create');
-    await set('#create-display-name','Nguyễn Văn An');
-    assert.equal(await evaluate("document.querySelector('#btn-submit-create-teacher').disabled"),false);
+    await waitFor("document.querySelector('#cm-intake-form select')?.options.length === 4");
+    assert.equal(await evaluate("document.querySelector('#cm-intake-form select').required"),true);
+    assert.equal(await evaluate("document.querySelector('#cm-intake-form').checkValidity()"),false);
+    assert.equal(await evaluate("document.querySelectorAll('#cm-intake-form input[type=password]').length"),0);
+    await set('#cm-intake-form input:nth-of-type(1)','new.teacher');
+    await evaluate("document.querySelectorAll('#cm-intake-form input')[1].id='fixture-teacher-name'");
+    await set('#fixture-teacher-name','   ');await set('#cm-intake-form select','MATH');
+    await click('[type=submit][form=cm-intake-form]');
+    await waitFor("document.body.textContent.includes('Họ tên không được để trống')");
+    assert.equal(await evaluate('window.smokeState.capturedIntakes.length'),0);
+    await set('#fixture-teacher-name','Nguyễn Văn An');
     await screenshot('teacher-subject-create');
-    await click('#btn-submit-create-teacher');
-    await waitFor('window.smokeState.capturedTeachers.length === 1');
-    const created=await evaluate('window.smokeState.capturedTeachers[0]');assert.equal(created.subjectId,'math');assert.equal(created.department,undefined);
-    console.log('PASS teacher create: required subject combobox, all required fields, whitespace validation, subject ID payload');
+    await click('[type=submit][form=cm-intake-form]');
+    await waitFor('window.smokeState.capturedIntakes.length === 1');
+    const created=await evaluate('window.smokeState.capturedIntakes[0]');assert.equal(created.subject,'MATH');assert.equal(created.name,'Nguyễn Văn An');assert.equal(created.username,'new.teacher');
+    await waitFor("document.body.textContent.includes('Synthetic-Only-2026!')");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Đóng').click()");
+    console.log('PASS teacher intake: required fields, active subject code, server validation error, generated temporary password handoff');
     await click('[id="btn-edit-teacher-teacher.english"]');
     await waitFor("!!document.querySelector('#edit-department')");
+    await set('#edit-department','math');
+    await click('#btn-save-edit-teacher');
+    await click('[aria-label="Đóng hộp thoại"]');
+    await waitFor("!document.querySelector('#edit-department') && document.body.textContent.includes('subject-change-support')");
+    assert.equal(await evaluate("document.body.textContent.split('subject-change-support').length - 1"),1);
+    await click('[id="btn-edit-teacher-teacher.english"]');
+    await waitFor("!!document.querySelector('#edit-department')");
+    assert.equal(await evaluate("document.body.textContent.includes('subject-change-support')"),false,'Opening a new edit clears the prior error');
     await set('#edit-department','math');
     await click('#btn-save-edit-teacher');
     await waitFor("document.body.textContent.includes('chuyển giao các lớp này cho giáo viên phù hợp')");
@@ -119,7 +132,7 @@ async function run() {
     assert.equal(await evaluate("document.body.textContent.split('subject-change-support').length - 1"),1);
     await screenshot('teacher-subject-change-blocked');
     await evaluate("Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Hủy').click()");
-    console.log('PASS teacher subject change: explains active classes, offers transfer action, keeps form values, trace shown once');
+    console.log('PASS teacher subject change: pending-close error fallback, reopen clears stale errors, retained form values and one trace');
     await click('#switch-classes');await waitFor("!!document.querySelector('#btn-open-create-class')");await click('#btn-open-create-class');
     assert.equal(await evaluate("document.querySelector('#select-teacher').disabled"),true);
     await set('#select-subject','math');await waitFor("document.querySelector('#select-teacher')?.options.length === 3");
@@ -142,6 +155,7 @@ async function run() {
     options=await evaluate("Array.from(document.querySelector('#select-edit-teacher').options).map(o=>o.value)");assert.deepEqual(options,['','teacher.math','teacher.math2']);
     console.log('PASS class edit: teacher options restricted to class subject');
   } catch (error) {
+    try { console.error('Fixture failure state:', await evaluate('JSON.stringify({options:Array.from(document.querySelector("#create-department")?.options || []).map(o=>({value:o.value,text:o.text})),alerts:Array.from(document.querySelectorAll("[role=alert]")).map(e=>e.textContent),text:document.body.textContent.slice(-1400)})')); } catch { /* original failure remains authoritative */ }
     failure = error;
   } finally {
     // Shut down only resources created by this run. Cleanup failures fail the test.

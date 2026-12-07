@@ -64,7 +64,10 @@ async function runSuite(options, { stack, cypress }) {
     }
     // A missing browser, config error, or zero selected tests is never a pass.
     if (!result || result.status === 'failed' || result.failures
-        || !Number.isInteger(result.totalTests) || result.totalTests < 1) return 1;
+        || !Number.isInteger(result.totalTests) || result.totalTests < 1) {
+      console.error('Cypress did not execute the suite:', result?.message || 'No test results were returned.');
+      return 1;
+    }
     return result.totalFailed > 0 || result.totalPending > 0 || result.totalSkipped > 0 ? 1 : 0;
   } finally {
     if (createdStack) await stack.stop();

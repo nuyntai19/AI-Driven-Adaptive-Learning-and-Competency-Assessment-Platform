@@ -169,8 +169,12 @@ const CenterManagerTeacherListView: React.FC = () => {
       if (isConcurrencyConflict(error)) {
         showFeedback("conflict", "Dữ liệu giáo viên đã bị thay đổi bởi một phiên làm việc khác. Vui lòng nạp lại dữ liệu.");
       } else {
-        const details = extractProblemDetails(error);
-        showFeedback("error", mapSafeOperationalError(error, "Không thể cập nhật thông tin giáo viên."), details.traceId);
+        // The edit dialog renders the actionable error and trace once, beside the retained fields.
+        if (editingTeacher) setFeedback(null);
+        else {
+          const details = extractProblemDetails(error);
+          showFeedback("error", mapSafeOperationalError(error, "Không thể cập nhật thông tin giáo viên."), details.traceId);
+        }
       }
     },
   });
@@ -230,6 +234,7 @@ const CenterManagerTeacherListView: React.FC = () => {
   };
 
   const openEditModal = (teacher: TeacherDto) => {
+    setFeedback(null);
     setEditingTeacher(teacher);
     setEditContact(contactDraft(teacher));
     updateMutation.reset();

@@ -32,6 +32,16 @@ test('uses method authorization when the class has no authorization attribute', 
   assert.equal(parseController(text).routes[0].protected, true);
 });
 
+test('nested positional DTO records are not mistaken for controller actions', () => {
+  const parsed = parseController(source(`
+    public sealed record Request(string? Text);
+    public sealed record Response(Request Data);
+    [HttpPost("submit")] public IActionResult Submit(Request request) => Ok();
+  `));
+  assert.equal(parsed.routes.length, 1);
+  assert.equal(parsed.routes[0].action, 'Submit');
+});
+
 test('records explicit public auth/health routes separately', () => {
   const text = '[Route("api/v1/auth"), Authorize] public class AuthController : ControllerBase { [HttpPost("login"), AllowAnonymous] public IActionResult Login() => Ok(); }';
   assert.equal(parseController(text).routes[0].protected, false);
@@ -80,13 +90,13 @@ test('dummy parameter values respect Guid and numeric route contracts', () => {
   assert.throws(() => requestPath('https://foreign.invalid/path', 'SamplesController', 'Get', []));
 });
 
-test('the entire current source surface is represented and only five endpoints are public', () => {
+test('the entire current source surface is represented and only the six reviewed endpoints are public', () => {
   const result = catalog();
-  assert.equal(result.controllers.length, 32, 'Review and update this baseline when adding a controller.');
-  assert.equal(new Set(result.protected.map(r => r.controller)).size, 31);
+  assert.equal(result.controllers.length, 37, 'Review and update this baseline when adding a controller.');
+  assert.equal(new Set(result.protected.map(r => r.controller)).size, 36);
   assert.ok(result.protected.length >= 200, 'Unexpectedly small route surface indicates a parser omission.');
   assert.deepEqual(result.anonymous.map(r => `${r.controller}.${r.action}`).sort(), [
-    'AuthController.Login', 'AuthController.Logout', 'AuthController.Refresh', 'HealthController.Live', 'HealthController.Ready',
+    'AuthController.AdminLogin', 'AuthController.Login', 'AuthController.Logout', 'AuthController.Refresh', 'HealthController.Live', 'HealthController.Ready',
   ]);
   for (const route of result.protected) {
     assert.match(route.path, /^\/api\/v1\//);
