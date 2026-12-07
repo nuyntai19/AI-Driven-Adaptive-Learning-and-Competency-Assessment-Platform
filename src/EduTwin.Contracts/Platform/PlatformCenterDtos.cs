@@ -43,6 +43,7 @@ public record CreatePlatformCenterRequest
     public string InitialManagerUsername { get; init; } = string.Empty;
     public string InitialManagerDisplayName { get; init; } = string.Empty;
     public string InitialManagerPassword { get; init; } = string.Empty;
+    public string? InitialManagerEmail { get; init; }
 }
 
 public record UpdatePlatformCenterStatusRequest
@@ -84,6 +85,7 @@ public record PlatformCenterManagerListItemDto
     public Guid UserId { get; init; }
     public string Username { get; init; } = string.Empty;
     public string DisplayName { get; init; } = string.Empty;
+    public string? Email { get; init; }
     public string Status { get; init; } = string.Empty;
     public bool IsPrimary { get; init; }
     public DateTime CreatedAt { get; init; }
@@ -105,6 +107,7 @@ public record CreateCenterManagerRequest
     public string Username { get; init; } = string.Empty;
     public string DisplayName { get; init; } = string.Empty;
     public string Password { get; init; } = string.Empty;
+    public string? Email { get; init; }
     public string ExpectedCenterRowVersion { get; init; } = string.Empty;
     public string Reason { get; init; } = string.Empty;
 }
@@ -115,6 +118,7 @@ public record CreateCenterManagerResponseData
     public Guid CenterId { get; init; }
     public string Username { get; init; } = string.Empty;
     public string DisplayName { get; init; } = string.Empty;
+    public string? Email { get; init; }
     public string Status { get; init; } = string.Empty;
     public bool IsPrimary { get; init; }
     public DateTime CreatedAt { get; init; }

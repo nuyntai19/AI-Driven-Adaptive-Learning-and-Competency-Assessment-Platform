@@ -38,7 +38,7 @@ public sealed class AuthorizationVersionMiddleware(RequestDelegate next)
                 return;
             }
             var path = context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant();
-            if (currentVersion.MustChangePassword && path is not ("/api/v1/auth/me" or "/api/v1/auth/login" or "/api/v1/auth/logout" or "/api/v1/auth/refresh" or "/api/v1/account/me/security" or "/api/v1/account/me/change-password"))
+            if (currentVersion.MustChangePassword && path is not ("/api/v1/auth/me" or "/api/v1/auth/login" or "/api/v1/auth/logout" or "/api/v1/auth/refresh" or "/api/v1/account/me/security" or "/api/v1/account/me/change-password" or "/api/v1/account/me/complete-password-recovery"))
             {
                 context.Response.StatusCode = 403;
                 await context.Response.WriteAsJsonAsync(new { errorCode = "PASSWORD_CHANGE_REQUIRED", detail = "Hãy đổi mật khẩu tạm trước khi tiếp tục." });

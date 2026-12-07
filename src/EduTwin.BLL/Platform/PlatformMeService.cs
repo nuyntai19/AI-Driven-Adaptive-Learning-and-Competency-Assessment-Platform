@@ -86,6 +86,8 @@ public class PlatformMeService : IPlatformMeService
             Username = user.Username,
             DisplayName = user.DisplayName,
             RoleName = user.RoleName.ToString(),
+            Email = user.Email,
+            Phone = user.Phone,
             LastLoginAt = user.LastLoginAt,
             AuthVersion = user.AuthVersion,
             RowVersion = user.RowVersion.ToString(CultureInfo.InvariantCulture),

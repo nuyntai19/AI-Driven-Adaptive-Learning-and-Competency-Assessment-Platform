@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using EduTwin.BLL.IdentityAndTenancy;
+using EduTwin.BLL.Organization;
 using EduTwin.BLL.Seeding;
 using EduTwin.Contracts.Common;
 using EduTwin.Contracts.IdentityAndTenancy;
@@ -435,6 +436,14 @@ public class PlatformCenterService : IPlatformCenterService
                 ErrorCodes.ValidationFailed, "Mật khẩu quản lý ban đầu phải có tối thiểu 12 ký tự.");
         }
 
+        var (managerEmail, _, managerEmailError) = CenterContactPolicy.Normalize(
+            request.InitialManagerEmail, null, null, requireAll: false);
+        if (managerEmailError is not null)
+        {
+            return PlatformResult<PlatformCenterListItemDto>.Failure(
+                ErrorCodes.ValidationFailed, managerEmailError);
+        }
+
         if (centerCode == "PLATFORM")
         {
             return PlatformResult<PlatformCenterListItemDto>.Failure(
@@ -474,6 +483,7 @@ public class PlatformCenterService : IPlatformCenterService
             CenterId = centerId,
             Username = managerUsername,
             DisplayName = managerDisplayName,
+            Email = managerEmail,
             RoleName = UserRole.CenterManager,
             Status = UserStatus.Active,
             AuthVersion = 1,
@@ -1064,7 +1074,10 @@ public class PlatformCenterService : IPlatformCenterService
         if (!string.IsNullOrWhiteSpace(search))
         {
             var trimmedSearch = search.Trim();
-            query = query.Where(u => u.Username.Contains(trimmedSearch) || u.DisplayName.Contains(trimmedSearch));
+            query = query.Where(u =>
+                u.Username.Contains(trimmedSearch) ||
+                u.DisplayName.Contains(trimmedSearch) ||
+                (u.Email != null && u.Email.Contains(trimmedSearch)));
         }
 
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<UserStatus>(status, true, out var parsedStatus))
@@ -1085,6 +1098,7 @@ public class PlatformCenterService : IPlatformCenterService
                 UserId = u.UserId,
                 Username = u.Username,
                 DisplayName = u.DisplayName,
+                Email = u.Email,
                 Status = u.Status.ToString(),
                 IsPrimary = primaryManagerId.HasValue && u.UserId == primaryManagerId.Value,
                 CreatedAt = u.CreatedAt,
@@ -1143,6 +1157,14 @@ public class PlatformCenterService : IPlatformCenterService
                 ErrorCodes.ValidationFailed, "Mật khẩu quản lý phải có tối thiểu 12 ký tự.");
         }
 
+        var (managerEmail, _, managerEmailError) = CenterContactPolicy.Normalize(
+            request.Email, null, null, requireAll: false);
+        if (managerEmailError is not null)
+        {
+            return PlatformResult<CreateCenterManagerResponseData>.Failure(
+                ErrorCodes.ValidationFailed, managerEmailError);
+        }
+
         if (!PlatformAuditSanitizer.ValidateAndSanitizeReason(request.Reason, out var sanitizedReason, out var reasonError))
         {
             return PlatformResult<CreateCenterManagerResponseData>.Failure(
@@ -1174,6 +1196,19 @@ public class PlatformCenterService : IPlatformCenterService
                     ErrorCodes.DuplicateResource, $"Tên người dùng '{username}' đã tồn tại trong trung tâm này.");
             }
 
+            if (managerEmail is not null)
+            {
+                var emailExists = await _dbContext.Users
+                    .IgnoreQueryFilters()
+                    .AnyAsync(u => u.CenterId == centerId && u.Email == managerEmail && !u.IsDeleted, ct);
+
+                if (emailExists)
+                {
+                    return PlatformResult<CreateCenterManagerResponseData>.Failure(
+                        ErrorCodes.DuplicateResource, "Email đã được sử dụng trong trung tâm này.");
+                }
+            }
+
             var now = _timeProvider.GetUtcNow().UtcDateTime;
             var newManagerUserId = Guid.NewGuid();
 
@@ -1183,6 +1218,7 @@ public class PlatformCenterService : IPlatformCenterService
                 CenterId = centerId,
                 Username = username,
                 DisplayName = displayName,
+                Email = managerEmail,
                 RoleName = UserRole.CenterManager,
                 Status = UserStatus.Active,
                 AuthVersion = 1,
@@ -1243,12 +1279,26 @@ public class PlatformCenterService : IPlatformCenterService
                         ErrorCodes.DuplicateResource, $"Tên người dùng '{username}' đã tồn tại trong trung tâm.");
                 }
 
+                if (mysql?.Number == 1062 &&
+                    mysql.Message.Contains("ux_users_center_email", StringComparison.OrdinalIgnoreCase))
+                {
+                    return PlatformResult<CreateCenterManagerResponseData>.Failure(
+                        ErrorCodes.DuplicateResource, "Email đã được sử dụng trong trung tâm này.");
+                }
+
                 var message = dbEx.GetBaseException()?.Message ?? dbEx.InnerException?.Message ?? string.Empty;
                 if (message.Contains("1062", StringComparison.OrdinalIgnoreCase) &&
                     message.Contains("ux_users_center_id_username", StringComparison.OrdinalIgnoreCase))
                 {
                     return PlatformResult<CreateCenterManagerResponseData>.Failure(
                         ErrorCodes.DuplicateResource, $"Tên người dùng '{username}' đã tồn tại trong trung tâm.");
+                }
+
+                if (message.Contains("1062", StringComparison.OrdinalIgnoreCase) &&
+                    message.Contains("ux_users_center_email", StringComparison.OrdinalIgnoreCase))
+                {
+                    return PlatformResult<CreateCenterManagerResponseData>.Failure(
+                        ErrorCodes.DuplicateResource, "Email đã được sử dụng trong trung tâm này.");
                 }
 
                 throw;
@@ -1262,6 +1312,7 @@ public class PlatformCenterService : IPlatformCenterService
                 CenterId = centerId,
                 Username = newManager.Username,
                 DisplayName = newManager.DisplayName,
+                Email = newManager.Email,
                 Status = newManager.Status.ToString(),
                 IsPrimary = isPrimary,
                 CreatedAt = newManager.CreatedAt,

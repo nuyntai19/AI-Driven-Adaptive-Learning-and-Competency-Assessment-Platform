@@ -1,6 +1,6 @@
 import { httpClient, publicTransport } from "../api/httpClient";
 import { useAuthStore } from "../stores/authStore";
-import type { LoginRequest, LoginResponse, CurrentUserResponse } from "../types/auth";
+import type { LoginRequest, LoginResponse, CurrentUserResponse, ForgotPasswordRequest } from "../types/auth";
 import { clearUserScratchpadDrafts } from "../utils/scratchpadStorage";
 import { clearUserAttemptSessionIds } from "../utils/attemptSessionStorage";
 import { clearAllLegacyAssignmentDrafts } from "../utils/assignmentDraftStorage";
@@ -14,6 +14,22 @@ export const login = async (request: LoginRequest): Promise<void> => {
 /** Platform administrator portal (/admin): the platform tenant is implied server-side. */
 export const loginAdmin = async (request: { username: string; password: string }): Promise<void> => {
   const response = await publicTransport.post<LoginResponse>("/auth/admin/login", request);
+  const { accessToken, user } = response.data.data;
+  useAuthStore.getState().setSession(accessToken, user);
+};
+
+export const requestPasswordRecovery = async (
+  request: ForgotPasswordRequest
+): Promise<{ success: boolean; message: string }> => {
+  const response = await publicTransport.post<{ data: { success: boolean; message: string } }>(
+    "/auth/password-recovery/request",
+    request
+  );
+  return response.data.data;
+};
+
+export const confirmPasswordRecovery = async (token: string): Promise<void> => {
+  const response = await publicTransport.post<LoginResponse>("/auth/password-recovery/confirm", { token });
   const { accessToken, user } = response.data.data;
   useAuthStore.getState().setSession(accessToken, user);
 };

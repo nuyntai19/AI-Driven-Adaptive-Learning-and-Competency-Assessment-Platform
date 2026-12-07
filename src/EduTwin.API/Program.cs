@@ -171,6 +171,9 @@ builder.Services.AddSingleton<EduTwin.BLL.Platform.Operations.IOperationalHostPr
 builder.Services.AddHostedService<EduTwin.API.PlatformOperations.OperationsBackgroundService>();
 builder.Services.AddNotifications();
 builder.Services.AddSingleton<INotificationPreviewProtector, NotificationPreviewProtector>();
+builder.Services.AddSingleton<IPasswordRecoveryTokenProtector, DataProtectionPasswordRecoveryTokenProtector>();
+builder.Services.AddSingleton(sp => SmtpEmailOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.Configure<NotificationWorkerOptions>(builder.Configuration.GetSection("Notifications:Worker"));
 builder.Services.AddHostedService<NotificationBackgroundService>();
 builder.Services.AddGeminiAI(builder.Configuration);

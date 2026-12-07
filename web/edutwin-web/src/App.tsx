@@ -76,6 +76,7 @@ const FallbackRoute = () => {
 };
 
 const FirstPasswordChange = lazy(() => import("./components/PlatformSecurityModal").then(module => ({ default: module.PlatformSecurityModal })));
+const PasswordRecoveryConfirmPage = lazy(() => import("./pages/PasswordRecoveryConfirmPage").then(module => ({ default: module.PasswordRecoveryConfirmPage })));
 function App() {
   const mustChange = useAuthStore(s => s.user?.mustChangePassword);
   const clear = useAuthStore(s => s.clearSession);
@@ -90,6 +91,7 @@ function App() {
         <Suspense fallback={<RouteLoadingFallback />}>
           {mustChange ? <FirstPasswordChange isOpen onClose={clear} /> : <Routes>
         <Route path="/dang-nhap" element={<LoginPage />} />
+        <Route path="/xac-nhan-khoi-phuc" element={<PasswordRecoveryConfirmPage />} />
         <Route path="/admin" element={<AdminLoginPage />} />
 
         <Route element={<ProtectedRoute />}>

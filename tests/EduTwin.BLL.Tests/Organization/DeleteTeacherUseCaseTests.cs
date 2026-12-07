@@ -585,4 +585,34 @@ public class DeleteTeacherUseCaseTests
         Assert.Null(user.DeletedBy);
         Assert.Equal(beforeUser.RowVersion, user.RowVersion);
     }
+
+    [Fact]
+    public async Task DeleteTeacher_Valid_ClearsUserEmailAndPhone_SoContactCanBeReusedInSameCenter()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var (dbContext, _) = CreateContext(dbName);
+        var teacherId = Guid.NewGuid();
+        await SeedDataAsync(dbContext, teacherId);
+
+        var seededUser = await dbContext.Users.FirstAsync(u => u.UserId == teacherId);
+        seededUser.Email = "reuse.teacher@example.com";
+        seededUser.Phone = "+84987654321";
+        await dbContext.SaveChangesAsync();
+        dbContext.ChangeTracker.Clear();
+
+        var sut = new DeleteTeacherUseCase(dbContext, _mockTenantContext.Object, TimeProvider.System);
+        var result = await sut.ExecuteAsync(teacherId);
+
+        Assert.True(result.IsSuccess);
+
+        dbContext.ChangeTracker.Clear();
+        var deletedUser = await dbContext.Users.IgnoreQueryFilters().FirstAsync(u => u.UserId == teacherId);
+        Assert.True(deletedUser.IsDeleted);
+        Assert.Null(deletedUser.Email);
+        Assert.Null(deletedUser.Phone);
+
+        var conflict = await CenterContactPolicy.Conflict(
+            dbContext, _centerId, null, "reuse.teacher@example.com", "+84987654321", CancellationToken.None);
+        Assert.Null(conflict);
+    }
 }

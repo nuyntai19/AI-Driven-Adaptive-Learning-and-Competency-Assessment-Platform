@@ -22,7 +22,11 @@ public class JwtTokenGenerator : IJwtTokenGenerator
         _options.Validate();
     }
 
-    public string GenerateToken(User user, Guid centerId)
+    public string GenerateToken(User user, Guid centerId) => GenerateCore(user, centerId, isPasswordRecovery: false);
+
+    public string GeneratePasswordRecoveryToken(User user, Guid centerId) => GenerateCore(user, centerId, isPasswordRecovery: true);
+
+    private string GenerateCore(User user, Guid centerId, bool isPasswordRecovery)
     {
         var claims = new List<Claim>
         {
@@ -33,6 +37,11 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             new Claim("role", user.RoleName.ToString()),
             new Claim("auth_version", user.AuthVersion.ToString())
         };
+
+        if (isPasswordRecovery)
+        {
+            claims.Add(new Claim("pwd_recovery", "true"));
+        }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

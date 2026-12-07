@@ -335,4 +335,39 @@ public class DeleteStudentUseCaseTests
         Assert.False(result.IsSuccess);
         Assert.Equal(ErrorCodes.ConcurrencyConflict, result.ErrorCode);
     }
+
+    [Fact]
+    public async Task ExecuteAsync_Success_ClearsUserEmailAndPhone_SoContactCanBeReusedInSameCenter()
+    {
+        var (context, _) = CreateContext(Guid.NewGuid().ToString());
+        var studentId = Guid.NewGuid();
+        await SeedDataAsync(context, studentId);
+
+        var seededUser = await context.Users.FirstAsync(u => u.UserId == studentId);
+        seededUser.Email = "reuse.student@example.com";
+        seededUser.Phone = "+84912345678";
+        await context.SaveChangesAsync();
+
+        var timeProvider = new Mock<TimeProvider>();
+        timeProvider.Setup(t => t.GetUtcNow()).Returns(_fixedTime.AddHours(1));
+
+        var useCase = new DeleteStudentUseCase(
+            context,
+            _mockTenantContext.Object,
+            timeProvider.Object,
+            NullLogger<DeleteStudentUseCase>.Instance);
+
+        var result = await useCase.ExecuteAsync(studentId, "trace-release-contact");
+
+        Assert.True(result.IsSuccess);
+
+        var deletedUser = await context.Users.IgnoreQueryFilters().FirstAsync(u => u.UserId == studentId);
+        Assert.True(deletedUser.IsDeleted);
+        Assert.Null(deletedUser.Email);
+        Assert.Null(deletedUser.Phone);
+
+        var conflict = await CenterContactPolicy.Conflict(
+            context, _centerId, null, "reuse.student@example.com", "+84912345678", CancellationToken.None);
+        Assert.Null(conflict);
+    }
 }

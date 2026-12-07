@@ -9,6 +9,8 @@ public sealed class PlatformSecurityProfileDto
     public required string Username { get; set; }
     public required string DisplayName { get; set; }
     public required string RoleName { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public uint AuthVersion { get; set; }
     public required string RowVersion { get; set; }
@@ -33,4 +35,20 @@ public sealed class PlatformRevokeSessionsRequest
 {
     [MaxLength(500, ErrorMessage = "Lý do thu hồi không được vượt quá 500 ký tự.")]
     public string? Reason { get; set; }
+}
+
+public sealed class UpdateAccountContactRequest
+{
+    [MaxLength(254, ErrorMessage = "Email không được vượt quá 254 ký tự.")]
+    public string? Email { get; set; }
+
+    [MaxLength(32, ErrorMessage = "Số điện thoại không được vượt quá 32 ký tự.")]
+    public string? Phone { get; set; }
+}
+
+public sealed class AccountContactDto
+{
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    public required string RowVersion { get; set; }
 }

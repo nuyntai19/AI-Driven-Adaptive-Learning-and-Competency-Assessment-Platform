@@ -16,6 +16,7 @@ import { CenterManagersModal } from "../components/CenterManagersModal";
 import { useModalAccessibility } from "../utils/useModalAccessibility";
 import { AUDIT_ACTION_MAP } from "../utils/platformPresentation";
 import { normalizeToAscii } from "../utils/identifierNormalization";
+import { validateEmail } from "../utils/accountContactValidation";
 
 export const PlatformCentersPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -56,6 +57,7 @@ export const PlatformCentersPage: React.FC = () => {
   const [newTimezone, setNewTimezone] = useState("Asia/Bangkok");
   const [newManagerUsername, setNewManagerUsername] = useState("");
   const [newManagerDisplayName, setNewManagerDisplayName] = useState("");
+  const [newManagerEmail, setNewManagerEmail] = useState("");
   const [newManagerPassword, setNewManagerPassword] = useState("");
 
   const [successMessage, setSuccessMessage] = useState("");
@@ -210,6 +212,7 @@ export const PlatformCentersPage: React.FC = () => {
     setNewTimezone("Asia/Bangkok");
     setNewManagerUsername("");
     setNewManagerDisplayName("");
+    setNewManagerEmail("");
     setNewManagerPassword("");
     setCreateModalError("");
     setShowCreatePassword(false);
@@ -831,6 +834,11 @@ export const PlatformCentersPage: React.FC = () => {
                   setCreateModalError("Mật khẩu ban đầu phải có tối thiểu 12 ký tự.");
                   return;
                 }
+                const emailError = validateEmail(newManagerEmail, false);
+                if (emailError) {
+                  setCreateModalError(emailError);
+                  return;
+                }
 
                 createMutation.mutate({
                   centerCode: normalizedCode,
@@ -839,6 +847,7 @@ export const PlatformCentersPage: React.FC = () => {
                   initialManagerUsername: normalizedUsername,
                   initialManagerDisplayName: trimmedDisplayName,
                   initialManagerPassword: newManagerPassword,
+                  initialManagerEmail: newManagerEmail.trim() || undefined,
                 });
               }}
               className="space-y-4"
@@ -947,6 +956,25 @@ export const PlatformCentersPage: React.FC = () => {
                       }}
                       className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Email Khôi Phục Mật Khẩu (tùy chọn)
+                    </label>
+                    <input
+                      type="email"
+                      maxLength={254}
+                      placeholder="VD: quanly@trungtam.edu.vn"
+                      value={newManagerEmail}
+                      onChange={(e) => {
+                        setNewManagerEmail(e.target.value);
+                        if (createModalError) setCreateModalError("");
+                      }}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Dùng để quản lý tự khôi phục mật khẩu qua email (duy nhất trong trung tâm).
+                    </p>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">

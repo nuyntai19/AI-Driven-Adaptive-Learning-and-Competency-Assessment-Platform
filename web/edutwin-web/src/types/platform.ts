@@ -35,6 +35,7 @@ export interface CreatePlatformCenterRequest {
   initialManagerUsername: string;
   initialManagerDisplayName: string;
   initialManagerPassword: string;
+  initialManagerEmail?: string;
 }
 
 export interface UpdatePlatformCenterStatusRequest {
@@ -68,6 +69,7 @@ export interface PlatformCenterManagerListItem {
   userId: string;
   username: string;
   displayName: string;
+  email?: string | null;
   status: "Active" | "Locked" | "Disabled" | string;
   isPrimary: boolean;
   createdAt: string;
@@ -87,6 +89,7 @@ export interface CreateCenterManagerRequest {
   username: string;
   displayName: string;
   password: string;
+  email?: string;
   expectedCenterRowVersion: string;
   reason: string;
 }
@@ -96,6 +99,7 @@ export interface CreateCenterManagerResponseData {
   centerId: string;
   username: string;
   displayName: string;
+  email?: string | null;
   status: string;
   isPrimary: boolean;
   createdAt: string;
@@ -178,10 +182,17 @@ export interface PlatformSecurityProfile {
   username: string;
   displayName: string;
   roleName: string;
+  email?: string | null;
+  phone?: string | null;
   lastLoginAt?: string | null;
   authVersion: number;
   rowVersion: string;
   activeSessionCount: number;
+}
+
+export interface UpdateAccountContactRequest {
+  email?: string;
+  phone?: string;
 }
 
 export interface PlatformChangePasswordRequest {

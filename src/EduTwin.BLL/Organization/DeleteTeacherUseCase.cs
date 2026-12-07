@@ -97,6 +97,8 @@ public class DeleteTeacherUseCase : IDeleteTeacherUseCase
         teacher.User.UpdatedAt = now;
         teacher.User.UpdatedBy = managerId;
         teacher.User.Status = UserStatus.Disabled;
+        teacher.User.Email = null;
+        teacher.User.Phone = null;
         teacher.User.AuthVersion = checked(teacher.User.AuthVersion + 1);
 
         try

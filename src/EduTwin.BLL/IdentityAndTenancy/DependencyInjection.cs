@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IRefreshUseCase, RefreshUseCase>();
         services.AddScoped<ILogoutUseCase, LogoutUseCase>();
         services.AddScoped<IGetCurrentUserUseCase, GetCurrentUserUseCase>();
+        services.AddScoped<IPasswordRecoveryService, PasswordRecoveryService>();
 
         services.AddScoped<OrganizationOwnershipGuard>();
         services.AddScoped<ITeacherOwnershipGuard>(sp => sp.GetRequiredService<OrganizationOwnershipGuard>());

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using EduTwin.BLL.IdentityAndTenancy;
 using EduTwin.Contracts.IdentityAndTenancy;
 using EduTwin.Contracts.Common;
@@ -120,6 +121,100 @@ public class AuthController : ControllerBase
         };
 
         return Ok(response);
+    }
+
+    [HttpPost("password-recovery/request")]
+    [AllowAnonymous]
+    [Consumes("application/json")]
+    [EnableRateLimiting("PlatformSecurityPolicy")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> RequestPasswordRecovery(
+        [FromBody] ForgotPasswordRequest request,
+        [FromServices] IPasswordRecoveryService recoveryService,
+        CancellationToken cancellationToken)
+    {
+        var result = await recoveryService.RequestRecoveryAsync(request, HttpContext.TraceIdentifier, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return StatusCode(result.StatusCode, new ProblemDetails
+            {
+                Status = result.StatusCode,
+                Title = "Không thể xử lý yêu cầu khôi phục mật khẩu",
+                Detail = result.Message,
+                Instance = HttpContext.Request.Path,
+                Extensions =
+                {
+                    ["errorCode"] = result.ErrorCode ?? ErrorCodes.ValidationFailed,
+                    ["traceId"] = HttpContext.TraceIdentifier
+                }
+            });
+        }
+
+        return Ok(new
+        {
+            data = new { success = true, message = result.Message },
+            meta = new MetaDto
+            {
+                TraceId = HttpContext.TraceIdentifier,
+                Timestamp = _timeProvider.GetUtcNow().UtcDateTime
+            }
+        });
+    }
+
+    [HttpPost("password-recovery/confirm")]
+    [AllowAnonymous]
+    [Consumes("application/json")]
+    [EnableRateLimiting("PlatformSecurityPolicy")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> ConfirmPasswordRecovery(
+        [FromBody] ConfirmPasswordRecoveryRequest request,
+        [FromServices] IPasswordRecoveryService recoveryService,
+        CancellationToken cancellationToken)
+    {
+        var clientIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var result = await recoveryService.ConfirmRecoveryAsync(request, clientIp, HttpContext.TraceIdentifier, cancellationToken);
+
+        if (!result.IsSuccess)
+        {
+            if (result.ErrorCode == ErrorCodes.AuthUserDisabled)
+            {
+                return Problem(
+                    type: "https://edutwin.local/problems/auth-user-disabled",
+                    title: "Tài khoản không khả dụng",
+                    statusCode: StatusCodes.Status403Forbidden,
+                    detail: "Tài khoản hoặc trung tâm hiện không khả dụng.",
+                    instance: HttpContext.Request.Path,
+                    extensions: new System.Collections.Generic.Dictionary<string, object?>
+                    {
+                        { "errorCode", ErrorCodes.AuthUserDisabled },
+                        { "traceId", HttpContext.TraceIdentifier }
+                    });
+            }
+
+            return Problem(
+                type: "https://edutwin.local/problems/password-recovery-invalid",
+                title: "Liên kết xác nhận không hợp lệ",
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: "Liên kết xác nhận không hợp lệ, đã được sử dụng hoặc đã hết hạn. Vui lòng yêu cầu gửi lại.",
+                instance: HttpContext.Request.Path,
+                extensions: new System.Collections.Generic.Dictionary<string, object?>
+                {
+                    { "errorCode", ErrorCodes.ValidationFailed },
+                    { "traceId", HttpContext.TraceIdentifier }
+                });
+        }
+
+        AppendRefreshCookie(result.RawRefreshToken!, result.RefreshTokenExpiresAt);
+
+        return Ok(new LoginResponse
+        {
+            Data = result.Data!,
+            Meta = new MetaDto
+            {
+                TraceId = HttpContext.TraceIdentifier,
+                Timestamp = _timeProvider.GetUtcNow().UtcDateTime
+            }
+        });
     }
 
     [HttpPost("refresh")]

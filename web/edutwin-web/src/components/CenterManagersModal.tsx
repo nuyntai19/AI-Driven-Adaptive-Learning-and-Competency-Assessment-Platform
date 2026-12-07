@@ -13,6 +13,7 @@ import type {
 import type { ProblemDetails } from "../types/auth";
 import { useModalAccessibility } from "../utils/useModalAccessibility";
 import { normalizeToAscii } from "../utils/identifierNormalization";
+import { validateEmail } from "../utils/accountContactValidation";
 
 interface CenterManagersModalProps {
   isOpen: boolean;
@@ -50,6 +51,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
   // Create Form State
   const [createUsername, setCreateUsername] = useState("");
   const [createDisplayName, setCreateDisplayName] = useState("");
+  const [createEmail, setCreateEmail] = useState("");
   const [createPassword, setCreatePassword] = useState("");
   const [createReason, setCreateReason] = useState("");
 
@@ -84,6 +86,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
       setActiveTab("list");
       setCreateUsername("");
       setCreateDisplayName("");
+      setCreateEmail("");
       setCreatePassword("");
       setCreateReason("");
       setSuccessMessage("Đã tạo quản lý trung tâm bổ sung thành công.");
@@ -93,7 +96,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
       if (isAxiosError<ProblemDetails>(error)) {
         const code = error.response?.data?.errorCode;
         if (code === "DUPLICATE_RESOURCE") {
-          setErrorMessage("Tên người dùng đã tồn tại trong trung tâm này.");
+          setErrorMessage(error.response?.data?.detail || "Tên người dùng hoặc email đã tồn tại trong trung tâm này.");
         } else if (code === "CONCURRENCY_CONFLICT" || error.response?.status === 409) {
           setErrorMessage("Dữ liệu trung tâm đã bị thay đổi bởi thao tác khác. Vui lòng tải lại.");
           onCenterUpdated();
@@ -353,7 +356,7 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
               <div className="flex flex-wrap items-center gap-3 mb-4">
                 <input
                   type="text"
-                  placeholder="Tìm theo username, họ tên..."
+                  placeholder="Tìm theo username, họ tên, email..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-900 dark:text-slate-100 placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:border-indigo-500 w-64"
@@ -401,6 +404,9 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                           <td className="px-4 py-3">
                             <div className="font-semibold text-slate-900 dark:text-slate-100">{m.username}</div>
                             <div className="text-xs text-slate-600 dark:text-slate-400">{m.displayName}</div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {m.email ? m.email : "Chưa có email khôi phục"}
+                            </div>
                           </td>
                           <td className="px-4 py-3">
                             {m.isPrimary ? (
@@ -522,9 +528,15 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                   setErrorMessage("Tên đăng nhập quản lý không hợp lệ (tối thiểu 2 ký tự, gồm chữ cái, số, dấu '.', '-' hoặc '_').");
                   return;
                 }
+                const emailError = validateEmail(createEmail, false);
+                if (emailError) {
+                  setErrorMessage(emailError);
+                  return;
+                }
                 createMutation.mutate({
                   username: normalizedUsername,
                   displayName: createDisplayName.trim(),
+                  email: createEmail.trim() || undefined,
                   password: createPassword,
                   expectedCenterRowVersion: center.rowVersion,
                   reason: createReason.trim(),
@@ -565,6 +577,23 @@ export const CenterManagersModal: React.FC<CenterManagersModalProps> = ({
                   placeholder="Nguyễn Văn B"
                   className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                  Email khôi phục mật khẩu (tùy chọn)
+                </label>
+                <input
+                  type="email"
+                  maxLength={254}
+                  value={createEmail}
+                  onChange={(e) => setCreateEmail(e.target.value)}
+                  placeholder="quanly@trungtam.edu.vn"
+                  className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                />
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Mỗi email chỉ dùng cho 1 tài khoản duy nhất trong trung tâm.
+                </p>
               </div>
 
               <div>

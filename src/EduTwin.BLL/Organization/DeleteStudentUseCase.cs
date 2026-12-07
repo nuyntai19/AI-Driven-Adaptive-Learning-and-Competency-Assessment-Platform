@@ -88,12 +88,16 @@ public class DeleteStudentUseCase : IDeleteStudentUseCase
         student.UpdatedAt = now;
         student.UpdatedBy = managerId;
 
-        student.User!.IsDeleted = true;
+        var releasedContact = !string.IsNullOrEmpty(student.User!.Email) || !string.IsNullOrEmpty(student.User.Phone);
+
+        student.User.IsDeleted = true;
         student.User.DeletedAt = now;
         student.User.DeletedBy = managerId;
         student.User.UpdatedAt = now;
         student.User.UpdatedBy = managerId;
         student.User.Status = UserStatus.Disabled;
+        student.User.Email = null;
+        student.User.Phone = null;
         student.User.AuthVersion = checked(student.User.AuthVersion + 1);
         student.User.RowVersion = checked(student.User.RowVersion + 1);
 
@@ -129,7 +133,7 @@ public class DeleteStudentUseCase : IDeleteStudentUseCase
             TargetId = studentId.ToString("D"),
             TargetUserId = student.StudentId,
             BeforeData = JsonSerializer.Serialize(new { StudentId = studentId, UserId = student.StudentId, GradeLevel = student.GradeLevel }),
-            AfterData = JsonSerializer.Serialize(new { IsDeleted = true, UserStatus = nameof(UserStatus.Disabled), ActiveMembershipsRemoved = activeMemberships.Count }),
+            AfterData = JsonSerializer.Serialize(new { IsDeleted = true, UserStatus = nameof(UserStatus.Disabled), ActiveMembershipsRemoved = activeMemberships.Count, ContactReleased = releasedContact }),
             Reason = "Student account soft-deleted by CenterManager.",
             TraceId = traceId ?? string.Empty,
             CreatedAt = now,

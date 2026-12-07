@@ -7,7 +7,9 @@ import { useNavigate } from "react-router-dom";
 import type { ProblemDetails } from "../types/auth";
 import { useModalAccessibility } from "../utils/useModalAccessibility";
 import { useAuthStore } from "../stores/authStore";
+import { logout } from "../auth/authApi";
 import { loginPathFor } from "../auth/loginPortal";
+import { validateEmail, validatePersonalPhone } from "../utils/accountContactValidation";
 
 function SecurityPasswordField({ label, value, onChange, current = false }: {
   label: string;
@@ -50,19 +52,33 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
   const navigate = useNavigate();
+  const isPasswordRecovery = !!user?.passwordRecovery;
   const securityApi = user?.accountType === "PlatformAdmin" ? platformApi : accountSecurityApi;
   const profileKey = ["account-security-profile", user?.centerId, user?.userId];
-  const finishSession = () => {
+  const finishSession = (recoveryNotice?: string) => {
     queryClient.removeQueries({ queryKey: profileKey });
     useAuthStore.getState().clearSession();
     onClose();
-    navigate(loginPathFor(user?.accountType), { replace: true });
+    navigate(loginPathFor(user?.accountType), {
+      replace: true,
+      state: recoveryNotice ? { recoveryNotice } : undefined,
+    });
+  };
+  const handleModalClose = () => {
+    setContactEmailDraft(null);
+    setContactPhoneDraft(null);
+    if (user?.mustChangePassword) {
+      void logout().catch(() => {});
+      finishSession();
+      return;
+    }
+    onClose();
   };
   const modalRef = useRef<HTMLDivElement>(null);
 
   useModalAccessibility({
     isOpen,
-    onClose,
+    onClose: handleModalClose,
     containerRef: modalRef,
   });
 
@@ -70,6 +86,8 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [revokeReason, setRevokeReason] = useState("");
+  const [contactEmailDraft, setContactEmailDraft] = useState<string | null>(null);
+  const [contactPhoneDraft, setContactPhoneDraft] = useState<string | null>(null);
 
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -79,19 +97,66 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
     enabled: isOpen,
   });
 
-  const changePasswordMutation = useMutation({
+  const isCenterManager = user?.accountType === "CenterManager";
+  const showRecoveryContactForm = isCenterManager && !user?.mustChangePassword;
+  const contactEmail = contactEmailDraft ?? profile?.email ?? "";
+  const contactPhone = contactPhoneDraft ?? profile?.phone ?? "";
+  const contactEmailError = contactEmailDraft !== null ? validateEmail(contactEmail, true) : null;
+  const contactPhoneError = contactPhoneDraft !== null ? validatePersonalPhone(contactPhone, false) : null;
+
+  const updateContactMutation = useMutation({
     mutationFn: () =>
-      securityApi.changePassword({
-        currentPassword,
-        newPassword,
-        confirmPassword,
+      accountSecurityApi.updateContact({
+        email: contactEmail.trim(),
+        phone: contactPhone.trim() || undefined,
       }),
     onSuccess: (res) => {
-      setMessage({ type: "success", text: res.message || "Đã đổi mật khẩu thành công." });
+      setContactEmailDraft(null);
+      setContactPhoneDraft(null);
+      queryClient.setQueryData(profileKey, (previous: typeof profile) =>
+        previous
+          ? {
+              ...previous,
+              email: res.email ?? null,
+              phone: res.phone ?? null,
+              rowVersion: res.rowVersion ?? previous.rowVersion,
+            }
+          : previous,
+      );
+      void queryClient.invalidateQueries({ queryKey: profileKey });
+      setMessage({ type: "success", text: res.message || "Đã cập nhật email và SĐT khôi phục thành công." });
+    },
+    onError: (error) => {
+      if (isAxiosError<ProblemDetails>(error)) {
+        setMessage({
+          type: "error",
+          text: error.response?.data?.detail || "Không thể cập nhật thông tin khôi phục. Vui lòng kiểm tra lại.",
+        });
+      } else {
+        setMessage({ type: "error", text: "Đã xảy ra lỗi khi cập nhật thông tin khôi phục." });
+      }
+    },
+  });
+
+  const changePasswordMutation = useMutation({
+    mutationFn: () =>
+      isPasswordRecovery
+        ? accountSecurityApi.completePasswordRecovery({
+            newPassword,
+            confirmPassword,
+          })
+        : securityApi.changePassword({
+            currentPassword,
+            newPassword,
+            confirmPassword,
+          }),
+    onSuccess: (res) => {
+      const notice = res.message || "Đã đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới.";
+      setMessage({ type: "success", text: notice });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      finishSession();
+      finishSession(isPasswordRecovery ? notice : undefined);
     },
     onError: (error) => {
       if (isAxiosError<ProblemDetails>(error)) {
@@ -143,6 +208,24 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
     changePasswordMutation.mutate();
   };
 
+  const handleContactSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+    const emailErr = validateEmail(contactEmail, true);
+    if (emailErr) {
+      setContactEmailDraft(contactEmail);
+      setMessage({ type: "error", text: emailErr });
+      return;
+    }
+    const phoneErr = validatePersonalPhone(contactPhone, false);
+    if (phoneErr) {
+      setContactPhoneDraft(contactPhone);
+      setMessage({ type: "error", text: phoneErr });
+      return;
+    }
+    updateContactMutation.mutate();
+  };
+
   const handleRevokeSessionsSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setMessage(null);
@@ -171,11 +254,15 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-xl">🛡️</span>
             <h3 id="platform-security-modal-title" className="text-lg font-bold text-gray-900 dark:text-white">
-              {user?.mustChangePassword ? "Đổi mật khẩu tạm trước khi tiếp tục" : modalTitle}
+              {isPasswordRecovery
+                ? "Đặt lại mật khẩu mới"
+                : user?.mustChangePassword
+                ? "Đổi mật khẩu tạm trước khi tiếp tục"
+                : modalTitle}
             </h3>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleModalClose}
             aria-label="Đóng"
             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-lg p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition"
           >
@@ -227,16 +314,104 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
                   {profile.activeSessionCount} phiên
                 </span>
               </div>
+              {user?.accountType !== "PlatformAdmin" && (
+                <>
+                  <div className="col-span-2 sm:col-span-1">
+                    <span className="text-gray-500 dark:text-gray-400">Email khôi phục:</span>{" "}
+                    {profile.email ? (
+                      <strong className="text-gray-900 dark:text-white break-all">{profile.email}</strong>
+                    ) : (
+                      <span className="inline-flex px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-medium">
+                        Chưa cập nhật
+                      </span>
+                    )}
+                  </div>
+                  {profile.phone && (
+                    <div className="col-span-2 sm:col-span-1">
+                      <span className="text-gray-500 dark:text-gray-400">SĐT cá nhân:</span>{" "}
+                      <strong className="text-gray-900 dark:text-white">{profile.phone}</strong>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           ) : profileError ? <div role="alert" className="text-xs text-red-700 dark:text-red-300">Không tải được thông tin bảo mật. <button type="button" className="underline" onClick={() => void refetch()}>Thử lại</button></div> : null}
         </div>
 
+        {isPasswordRecovery && (
+          <div className="p-3 rounded-lg text-xs sm:text-sm border bg-emerald-50 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800">
+            Xác nhận liên kết khôi phục thành công! Bạn đã đăng nhập vào tài khoản — hãy đặt mật khẩu mới để tiếp tục sử dụng hệ thống.
+          </div>
+        )}
+
+        {/* CenterManager Recovery Contact Form */}
+        {showRecoveryContactForm && (
+          <form onSubmit={handleContactSubmit} className="space-y-3 border-t border-gray-200 dark:border-gray-700 pt-4">
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                Email & SĐT Khôi Phục Mật Khẩu
+              </h4>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Email dùng để nhận liên kết khôi phục khi quên mật khẩu. Mỗi email và SĐT chỉ gắn với 1 tài khoản duy nhất trong trung tâm.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="manager-recovery-email" className="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                  Email khôi phục *
+                </label>
+                <input
+                  id="manager-recovery-email"
+                  type="email"
+                  required
+                  maxLength={254}
+                  value={contactEmail}
+                  onChange={(e) => setContactEmailDraft(e.target.value)}
+                  placeholder="quanly@trungtam.edu.vn"
+                  className="w-full rounded-lg border py-2 px-3 text-sm dark:border-gray-600 dark:bg-gray-700"
+                />
+                {contactEmailError && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">{contactEmailError}</p>
+                )}
+              </div>
+              <div>
+                <label htmlFor="manager-recovery-phone" className="mb-1 block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                  SĐT cá nhân (tùy chọn)
+                </label>
+                <input
+                  id="manager-recovery-phone"
+                  type="tel"
+                  maxLength={32}
+                  value={contactPhone}
+                  onChange={(e) => setContactPhoneDraft(e.target.value)}
+                  placeholder="0912345678 hoặc +84912345678"
+                  className="w-full rounded-lg border py-2 px-3 text-sm dark:border-gray-600 dark:bg-gray-700"
+                />
+                {contactPhoneError && (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">{contactPhoneError}</p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={updateContactMutation.isPending || !!contactEmailError || !!contactPhoneError || !contactEmail.trim()}
+                className="px-4 py-2 text-xs font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg disabled:opacity-50 transition-colors"
+              >
+                {updateContactMutation.isPending ? "Đang lưu..." : "Lưu thông tin khôi phục"}
+              </button>
+            </div>
+          </form>
+        )}
+
         {/* Change Password Form */}
         <form onSubmit={handleChangePasswordSubmit} className="space-y-3 pt-2">
           <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            Đổi Mật Khẩu Cá Nhân
+            {isPasswordRecovery ? "Tạo Mật Khẩu Mới" : "Đổi Mật Khẩu Cá Nhân"}
           </h4>
-          <SecurityPasswordField label="Mật khẩu hiện tại" current value={currentPassword} onChange={setCurrentPassword} />
+          {!isPasswordRecovery && (
+            <SecurityPasswordField label="Mật khẩu hiện tại" current value={currentPassword} onChange={setCurrentPassword} />
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <SecurityPasswordField label="Mật khẩu mới (≥12 ký tự)" value={newPassword} onChange={setNewPassword} />
             <SecurityPasswordField label="Xác nhận mật khẩu mới" value={confirmPassword} onChange={setConfirmPassword} />
@@ -247,7 +422,11 @@ export const PlatformSecurityModal: React.FC<PlatformSecurityModalProps> = ({
               disabled={changePasswordMutation.isPending}
               className="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50 transition-colors"
             >
-              {changePasswordMutation.isPending ? "Đang xử lý..." : "Cập nhật mật khẩu"}
+              {changePasswordMutation.isPending
+                ? "Đang xử lý..."
+                : isPasswordRecovery
+                ? "Lưu mật khẩu mới"
+                : "Cập nhật mật khẩu"}
             </button>
           </div>
         </form>

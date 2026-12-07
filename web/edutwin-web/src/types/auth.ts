@@ -22,7 +22,18 @@ export interface AuthUser {
   permissions: string[];
   authorizationVersion: number;
   mustChangePassword?: boolean;
+  passwordRecovery?: boolean;
   status?: UserStatus;
+}
+
+export interface ForgotPasswordRequest {
+  centerCode: string;
+  email: string;
+}
+
+export interface CompletePasswordRecoveryRequest {
+  newPassword: string;
+  confirmPassword: string;
 }
 
 export interface LoginRequest {

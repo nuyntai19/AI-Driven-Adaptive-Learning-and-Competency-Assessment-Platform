@@ -2,12 +2,15 @@ import React, { useState, useEffect } from "react";
 import { teacherHome } from "../routes/teacherNavigation";
 import { centerHome } from "../routes/centerNavigation";
 import { studentHome } from "../routes/studentNavigation";
-import { useNavigate, Navigate } from "react-router-dom";
+import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { login, getCurrentUser } from "../auth/authApi";
+import { isAxiosError } from "axios";
+import { login, getCurrentUser, requestPasswordRecovery } from "../auth/authApi";
 import { useAuthStore } from "../stores/authStore";
 import { mapSafeLoginError } from "../utils/problemDetails";
 import { ADMIN_LOGIN_PATH, isPlatformCenterCode } from "../auth/loginPortal";
+import { validateEmail } from "../utils/accountContactValidation";
+import type { ProblemDetails } from "../types/auth";
 
 interface HeroSlide {
   badge: string;
@@ -217,6 +220,7 @@ const HERO_SLIDES: HeroSlide[] = [
 
 export const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const sessionStatus = useAuthStore((state) => state.sessionStatus);
   const user = useAuthStore((state) => state.user);
@@ -227,7 +231,18 @@ export const LoginPage = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState(
+    () => (location.state as { recoveryNotice?: string } | null)?.recoveryNotice ?? ""
+  );
   const [isLoading, setIsLoading] = useState(false);
+
+  // Forgot-password view states
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotCenterCode, setForgotCenterCode] = useState("");
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState("");
+  const [forgotSuccess, setForgotSuccess] = useState("");
 
   // Carousel Accessibility & Motion States
   const [activeSlide, setActiveSlide] = useState(0);
@@ -269,9 +284,66 @@ export const LoginPage = () => {
     return <Navigate to="/" replace />;
   }
 
+  const openForgotPassword = () => {
+    setForgotCenterCode(centerCode.trim());
+    setForgotEmail("");
+    setForgotError("");
+    setForgotSuccess("");
+    setErrorMsg("");
+    setSuccessMsg("");
+    setForgotMode(true);
+  };
+
+  const closeForgotPassword = () => {
+    setForgotMode(false);
+    setForgotError("");
+    setForgotSuccess("");
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError("");
+    setForgotSuccess("");
+
+    const trimmedCenter = forgotCenterCode.trim();
+    const trimmedEmail = forgotEmail.trim();
+
+    if (!trimmedCenter) {
+      setForgotError("Vui lòng nhập mã trung tâm.");
+      return;
+    }
+    if (isPlatformCenterCode(trimmedCenter)) {
+      setForgotError(`Trang này dành cho trung tâm. Quản trị viên nền tảng đăng nhập tại ${ADMIN_LOGIN_PATH}.`);
+      return;
+    }
+    const emailValidation = validateEmail(trimmedEmail, true);
+    if (emailValidation) {
+      setForgotError(emailValidation);
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const res = await requestPasswordRecovery({
+        centerCode: trimmedCenter,
+        email: trimmedEmail,
+      });
+      setForgotSuccess(res.message);
+    } catch (error) {
+      if (isAxiosError<ProblemDetails>(error) && error.response?.data?.detail) {
+        setForgotError(error.response.data.detail);
+      } else {
+        setForgotError("Không thể gửi yêu cầu khôi phục lúc này. Vui lòng thử lại sau.");
+      }
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+    setSuccessMsg("");
 
     const trimmedCenterCode = centerCode.trim();
     const trimmedUsername = username.trim();
@@ -519,143 +591,270 @@ export const LoginPage = () => {
       {/* Right Form Card */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-16 bg-[radial-gradient(70%_60%_at_100%_0%,#FBDCCF,transparent_70%),radial-gradient(50%_50%_at_0%_100%,#FEF4DA,transparent_70%)]">
         <div className="w-full max-w-md space-y-8 bg-white border border-[#EEE7DC] p-8 sm:p-10 rounded-[24px] shadow-[0_30px_60px_-28px_rgba(21,17,14,0.35)]">
-          <div>
-            <h2 className="text-2xl font-extrabold tracking-tight text-[#15110E] [font-family:Montserrat,'Be_Vietnam_Pro',system-ui,sans-serif]">
-              Đăng nhập hệ thống
-            </h2>
-            <p className="mt-2 text-xs sm:text-sm text-[#7A6D60]">
-              Nhập mã định danh trung tâm và thông tin tài khoản được cấp.
-            </p>
-          </div>
+          {forgotMode ? (
+            <>
+              <div>
+                <h2 className="text-2xl font-extrabold tracking-tight text-[#15110E] [font-family:Montserrat,'Be_Vietnam_Pro',system-ui,sans-serif]">
+                  Quên mật khẩu
+                </h2>
+                <p className="mt-2 text-xs sm:text-sm text-[#7A6D60]">
+                  Nhập mã trung tâm và email đã đăng ký. Hệ thống sẽ gửi liên kết xác nhận để bạn đăng nhập và đặt lại mật khẩu mới.
+                </p>
+              </div>
 
-          {errorMsg && (
-            <div
-              role="alert"
-              data-toast-mirror="off"
-              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5"
-            >
-              <span aria-hidden="true" className="text-base leading-none">!</span>
-              <span className="flex-1">{errorMsg}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="centerCode"
-                className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
-              >
-                Mã trung tâm <span className="text-[#CB1C01]">*</span>
-              </label>
-              <input
-                id="centerCode"
-                name="centerCode"
-                type="text"
-                required
-                autoComplete="organization"
-                placeholder="Ví dụ: EDUTWIN_A"
-                value={centerCode}
-                onChange={(e) => setCenterCode(e.target.value)}
-                className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
-              />
-              <p className="mt-1 text-[11px] text-[#7A6D60]">
-                Dành cho quản lý trung tâm, giáo viên và học sinh.
-              </p>
-            </div>
-
-            <div>
-              <label
-                htmlFor="username"
-                className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
-              >
-                Tên đăng nhập <span className="text-[#CB1C01]">*</span>
-              </label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                required
-                autoComplete="username"
-                placeholder="Tên tài khoản..."
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="password"
-                className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
-              >
-                Mật khẩu <span className="text-[#CB1C01]">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  autoComplete="current-password"
-                  placeholder="••••••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 pr-11 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                  aria-pressed={showPassword}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#7A6D60] hover:text-[#15110E] rounded-lg hover:bg-[#F7F2EA] transition-colors"
+              {forgotError && (
+                <div
+                  role="alert"
+                  data-toast-mirror="off"
+                  className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5"
                 >
-                  {showPassword ? (
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.75}
-                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                      />
-                    </svg>
+                  <span aria-hidden="true" className="text-base leading-none">!</span>
+                  <span className="flex-1">{forgotError}</span>
+                </div>
+              )}
+
+              {forgotSuccess && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm leading-relaxed"
+                >
+                  {forgotSuccess}
+                </div>
+              )}
+
+              <form onSubmit={handleForgotSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="forgotCenterCode"
+                    className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
+                  >
+                    Mã trung tâm <span className="text-[#CB1C01]">*</span>
+                  </label>
+                  <input
+                    id="forgotCenterCode"
+                    name="forgotCenterCode"
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    placeholder="Ví dụ: EDUTWIN_A"
+                    value={forgotCenterCode}
+                    onChange={(e) => setForgotCenterCode(e.target.value)}
+                    disabled={forgotLoading}
+                    className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="forgotEmail"
+                    className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
+                  >
+                    Email đăng ký <span className="text-[#CB1C01]">*</span>
+                  </label>
+                  <input
+                    id="forgotEmail"
+                    name="forgotEmail"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="ten@domain.com"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    disabled={forgotLoading}
+                    className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="mt-4 w-full flex items-center justify-center gap-2 rounded-full bg-[linear-gradient(100deg,#CB1C01,#F2581D)] shadow-[0_10px_24px_-10px_rgba(203,28,1,0.55)] hover:brightness-105 hover:-translate-y-px px-4 py-3 text-sm font-bold text-white [font-family:Montserrat,'Be_Vietnam_Pro',system-ui,sans-serif] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CB1C01] disabled:opacity-50 transition-all cursor-pointer"
+                >
+                  {forgotLoading ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                      </svg>
+                      <span>Đang gửi liên kết...</span>
+                    </>
                   ) : (
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.75}
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.75}
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
-                    </svg>
+                    <span>Gửi liên kết xác nhận</span>
                   )}
                 </button>
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="mt-6 w-full flex items-center justify-center gap-2 rounded-full bg-[linear-gradient(100deg,#CB1C01,#F2581D)] shadow-[0_10px_24px_-10px_rgba(203,28,1,0.55)] hover:brightness-105 hover:-translate-y-px px-4 py-3 text-sm font-bold text-white [font-family:Montserrat,'Be_Vietnam_Pro',system-ui,sans-serif] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CB1C01] disabled:opacity-50 transition-all cursor-pointer"
-            >
-              {isLoading ? (
-                <>
-                  <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                  </svg>
-                  <span>Đang xác thực...</span>
-                </>
-              ) : (
-                <span>Đăng nhập</span>
+                <button
+                  type="button"
+                  onClick={closeForgotPassword}
+                  disabled={forgotLoading}
+                  className="w-full text-center py-2 text-xs sm:text-sm font-semibold text-[#7A6D60] hover:text-[#15110E] transition-colors cursor-pointer"
+                >
+                  ← Quay lại đăng nhập
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div>
+                <h2 className="text-2xl font-extrabold tracking-tight text-[#15110E] [font-family:Montserrat,'Be_Vietnam_Pro',system-ui,sans-serif]">
+                  Đăng nhập hệ thống
+                </h2>
+                <p className="mt-2 text-xs sm:text-sm text-[#7A6D60]">
+                  Nhập mã định danh trung tâm và thông tin tài khoản được cấp.
+                </p>
+              </div>
+
+              {successMsg && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm"
+                >
+                  {successMsg}
+                </div>
               )}
-            </button>
-          </form>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  data-toast-mirror="off"
+                  className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5"
+                >
+                  <span aria-hidden="true" className="text-base leading-none">!</span>
+                  <span className="flex-1">{errorMsg}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="centerCode"
+                    className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
+                  >
+                    Mã trung tâm <span className="text-[#CB1C01]">*</span>
+                  </label>
+                  <input
+                    id="centerCode"
+                    name="centerCode"
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    placeholder="Ví dụ: EDUTWIN_A"
+                    value={centerCode}
+                    onChange={(e) => setCenterCode(e.target.value)}
+                    className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
+                  />
+                  <p className="mt-1 text-[11px] text-[#7A6D60]">
+                    Dành cho quản lý trung tâm, giáo viên và học sinh.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="username"
+                    className="block text-xs font-bold uppercase tracking-wider text-[#4B4138] mb-1.5"
+                  >
+                    Tên đăng nhập <span className="text-[#CB1C01]">*</span>
+                  </label>
+                  <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    required
+                    autoComplete="username"
+                    placeholder="Tên tài khoản..."
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="password"
+                      className="block text-xs font-bold uppercase tracking-wider text-[#4B4138]"
+                    >
+                      Mật khẩu <span className="text-[#CB1C01]">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      id="btn-forgot-password"
+                      onClick={openForgotPassword}
+                      className="text-xs font-semibold text-[#CB1C01] hover:text-[#A81700] hover:underline transition-colors cursor-pointer"
+                    >
+                      Quên mật khẩu?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      placeholder="••••••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full bg-white border border-[#E2D8C9] rounded-xl px-3.5 py-2.5 pr-11 text-sm text-[#15110E] placeholder-[#A99C8C] focus:outline-none focus:border-[#CB1C01] focus:ring-4 focus:ring-[#FDEDE7] transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                      aria-pressed={showPassword}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#7A6D60] hover:text-[#15110E] rounded-lg hover:bg-[#F7F2EA] transition-colors"
+                    >
+                      {showPassword ? (
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={1.75}
+                            d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
+                          />
+                        </svg>
+                      ) : (
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={1.75}
+                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                          />
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={1.75}
+                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="mt-6 w-full flex items-center justify-center gap-2 rounded-full bg-[linear-gradient(100deg,#CB1C01,#F2581D)] shadow-[0_10px_24px_-10px_rgba(203,28,1,0.55)] hover:brightness-105 hover:-translate-y-px px-4 py-3 text-sm font-bold text-white [font-family:Montserrat,'Be_Vietnam_Pro',system-ui,sans-serif] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CB1C01] disabled:opacity-50 transition-all cursor-pointer"
+                >
+                  {isLoading ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                      </svg>
+                      <span>Đang xác thực...</span>
+                    </>
+                  ) : (
+                    <span>Đăng nhập</span>
+                  )}
+                </button>
+              </form>
+            </>
+          )}
 
           <div className="pt-4 border-t border-[#EEE7DC] text-center text-xs text-[#7A6D60]">
             Truy cập được bảo mật bằng JWT và mã hóa dữ liệu đầu cuối.

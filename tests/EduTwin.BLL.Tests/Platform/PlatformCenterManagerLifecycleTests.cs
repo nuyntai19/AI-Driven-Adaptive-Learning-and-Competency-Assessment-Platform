@@ -512,4 +512,85 @@ public class PlatformCenterManagerLifecycleTests : IDisposable
         Assert.False(result.IsSuccess);
         Assert.Equal(ErrorCodes.ValidationFailed, result.ErrorCode);
     }
+
+    [Fact]
+    public async Task CreateCenterManagerAsync_WithOptionalEmail_NormalizesPersistsAndRejectsDuplicatesInSameCenter()
+    {
+        var (center, primary) = SeedCustomerCenterWithManager("CTR_EMAIL", "mgr_primary");
+        primary.Email = "primary@center.edu.vn";
+        await _dbContext.SaveChangesAsync();
+
+        var invalidEmailResult = await _sut.CreateCenterManagerAsync(
+            center.CenterId,
+            new CreateCenterManagerRequest
+            {
+                Username = "mgr_bad_email",
+                DisplayName = "Bad Email Manager",
+                Password = "SecurePassword123!",
+                Email = "not-an-email",
+                ExpectedCenterRowVersion = center.RowVersion.ToString(),
+                Reason = "Test invalid email."
+            },
+            "trace-email-invalid");
+        Assert.False(invalidEmailResult.IsSuccess);
+        Assert.Equal(ErrorCodes.ValidationFailed, invalidEmailResult.ErrorCode);
+
+        var dupEmailResult = await _sut.CreateCenterManagerAsync(
+            center.CenterId,
+            new CreateCenterManagerRequest
+            {
+                Username = "mgr_dup_email",
+                DisplayName = "Dup Email Manager",
+                Password = "SecurePassword123!",
+                Email = "PRIMARY@center.edu.vn",
+                ExpectedCenterRowVersion = center.RowVersion.ToString(),
+                Reason = "Test duplicate email."
+            },
+            "trace-email-dup");
+        Assert.False(dupEmailResult.IsSuccess);
+        Assert.Equal(ErrorCodes.DuplicateResource, dupEmailResult.ErrorCode);
+
+        var okResult = await _sut.CreateCenterManagerAsync(
+            center.CenterId,
+            new CreateCenterManagerRequest
+            {
+                Username = "mgr_second",
+                DisplayName = "Second Manager",
+                Password = "SecurePassword123!",
+                Email = "  Second.Mgr@Center.EDU.VN ",
+                ExpectedCenterRowVersion = center.RowVersion.ToString(),
+                Reason = "Provision second manager with recovery email."
+            },
+            "trace-email-ok");
+        Assert.True(okResult.IsSuccess);
+        Assert.Equal("second.mgr@center.edu.vn", okResult.Data!.Email);
+
+        var listResult = await _sut.ListCenterManagersAsync(center.CenterId, 1, 20, "second.mgr", null, "trace-list-email");
+        Assert.True(listResult.IsSuccess);
+        Assert.Single(listResult.Data!.Items);
+        Assert.Equal("second.mgr@center.edu.vn", listResult.Data.Items[0].Email);
+    }
+
+    [Fact]
+    public async Task CreateCenterAsync_WithInitialManagerEmail_NormalizesAndPersistsEmail()
+    {
+        var result = await _sut.CreateCenterAsync(
+            new CreatePlatformCenterRequest
+            {
+                CenterCode = "CTR_INIT_EMAIL",
+                CenterName = "Center With Initial Email",
+                Timezone = "Asia/Ho_Chi_Minh",
+                InitialManagerUsername = "init_mgr",
+                InitialManagerDisplayName = "Initial Manager",
+                InitialManagerPassword = "SecurePassword123!",
+                InitialManagerEmail = "Init.Manager@Center.VN"
+            },
+            "trace-init-email");
+
+        Assert.True(result.IsSuccess);
+        var manager = await _dbContext.Users
+            .IgnoreQueryFilters()
+            .FirstAsync(u => u.CenterId == result.Data!.CenterId && u.Username == "init_mgr");
+        Assert.Equal("init.manager@center.vn", manager.Email);
+    }
 }
