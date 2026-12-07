@@ -173,7 +173,9 @@ public sealed class AnalyzeReasoningResponseValidator : IAnalyzeReasoningRespons
         var uncertain = issues.Any(i => i.Verdict == "Uncertain");
         var detail = invalid && response.ReasoningVerdict != "Invalid" ? "InvalidIssueVerdictMismatch"
             : !invalid && uncertain && response.ReasoningVerdict != "Uncertain" ? "UncertainIssueVerdictMismatch"
-            : !invalid && !uncertain && response.ReasoningVerdict != "Valid" ? "VerdictWithoutIssueEvidence"
+            // Incomplete work may be inconclusive without containing a false or
+            // unverifiable claim. Do not force the provider to invent a defect.
+            : !invalid && !uncertain && response.ReasoningVerdict is not ("Valid" or "Uncertain") ? "VerdictWithoutIssueEvidence"
             : invalid && response.ErrorType == EduTwin.Contracts.AssessmentAndReasoning.ErrorType.None ? "InvalidIssueWithoutErrorType"
             : invalid && response.ReasoningQuality == 100 ? "InvalidIssueWithFullReasoningQuality"
             : response.ReasoningVerdict == "Valid" && response.AnswerAssessment == "Correct"

@@ -9,6 +9,26 @@ namespace EduTwin.BLL.Tests.AssessmentAndReasoning.AI;
 public sealed class ReasoningEvidencePolicyTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IncompleteExplanationCanBeInconclusiveWithoutInventingAnInvalidClaim(bool identifiedMethod)
+    {
+        var original = Request("không biết, đoán là do mẫu khác 0");
+        var request = original with { Question = original.Question with {
+            QuestionText = "Tìm tập xác định của y=(2x-1)/(x-3).", CorrectAnswer = "A. R trừ 3", ReasoningRequired = true },
+            StudentSubmission = original.StudentSubmission with { FinalAnswer = "A. R trừ 3" } };
+        var response = Response() with { Confidence = 60, SuggestedScore = identifiedMethod ? 3m : 0m,
+            MethodDetected = identifiedMethod ? "Điều kiện mẫu khác 0" : null,
+            ReasoningQuality = identifiedMethod ? 30 : 0,
+            MissingSteps = identifiedMethod ? ["Chưa suy ra x khác 3 và kết luận tập xác định."] : [],
+            Feedback = "Đáp án đúng. Em mới nêu ý mẫu khác 0, chưa suy ra x khác 3 và kết luận tập xác định." };
+        Assert.True(ReasoningEvidencePolicy.HasEvidence(request));
+        new AnalyzeReasoningResponseValidator().Validate(request, response);
+        Assert.Equal(identifiedMethod ? 3m : 0m, response.SuggestedScore);
+        Assert.Equal("Correct", response.AnswerAssessment);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void CombinedGrade_RequiresZeroWhenRequiredWorkIsMissing_EvenForCorrectChoice(bool learningPath)
