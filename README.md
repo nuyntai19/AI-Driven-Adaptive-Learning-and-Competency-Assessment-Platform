@@ -18,13 +18,21 @@ EduTwin helps students decide **what to study next**. It connects teacher-assign
 
 [![Student dashboard showing the full navigation, a calculus assignment, today's plan, topic priorities and a score goal](./screenshots/student-dashboard.png)](./screenshots/student-dashboard.png)
 
-*Student dashboard · Grade 12 mathematics · Sample data · Click either screenshot for the full-resolution PNG.*
+*Student dashboard · Grade 12 mathematics · Sample data · Click any screenshot for the full-resolution PNG.*
 
 ## Product tour
 
 ### From a dashboard to a study plan
 
 In the example above, Minh Anh has finished **3 of 10 questions** in a calculus assignment. She can resume it, open her learning path, or spend ten minutes on integration, her lowest-rated topic. The dashboard keeps the predicted score **7.2/10** separate from her goal of **8.5/10** and her estimated mastery of integration **43%**.
+
+### A personalized learning path
+
+[![Student learning path with a five-question diagnostic on differentiation rules, a locked applications stage and a practice exam](./screenshots/student-learning-path.png)](./screenshots/student-learning-path.png)
+
+*Learning path · Grade 12 mathematics · Sample data.*
+
+Minh Anh can start a **five-question check on differentiation rules** before moving on to applications of derivatives. The left panel shows which stages are available. The right panel explains the current task, estimates how long it will take and lets her see why it was recommended.
 
 ### From handwritten work to a submitted answer
 
